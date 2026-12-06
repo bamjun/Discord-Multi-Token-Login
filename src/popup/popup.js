@@ -222,7 +222,8 @@ function render() {
         btn.disabled = false;
         if (res.ok) {
           showToast(`"${displayLabel}" 계정으로 전환했습니다.`, 'success');
-          window.close();
+          await refreshIsolatedTabs();
+          render();
         } else {
           showToast(res.error || '계정 전환에 실패했습니다.', 'error');
         }
@@ -236,13 +237,13 @@ function render() {
         btn.disabled = false;
         if (res.ok) {
           showToast(`"${displayLabel}" 격리 탭을 열었습니다.`, 'success');
-          window.close();
+          await refreshIsolatedTabs();
+          render();
         } else {
           showToast(res.error || '새 탭 로그인에 실패했습니다.', 'error');
         }
       } else if (action === 'focus-iso' && isoTab) {
         await sendBg('FOCUS_TAB', { tabId: isoTab.tabId });
-        window.close();
       } else if (action === 'copy') {
         try {
           await navigator.clipboard.writeText(acc.token);
@@ -568,6 +569,16 @@ elBtnRestoreJson.addEventListener('click', async () => {
 elInputSearch.addEventListener('input', (e) => {
   searchQuery = e.target.value;
   render();
+});
+
+// Keep open sidebar in sync when isolated tabs open/close or accounts change
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === 'session' && changes.isolatedTabs) {
+    refreshIsolatedTabs().then(render);
+  } else if (areaName === 'local' && changes[STORAGE_KEY]) {
+    accounts = Array.isArray(changes[STORAGE_KEY].newValue) ? changes[STORAGE_KEY].newValue : [];
+    render();
+  }
 });
 
 // Initialize

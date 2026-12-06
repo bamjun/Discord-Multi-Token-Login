@@ -7,6 +7,16 @@ const DISCORD_APP_URL = 'https://discord.com/app';
 const DISCORD_LANDING_URL = 'https://discord.com/robots.txt';
 const SESSION_TABS_KEY = 'isolatedTabs';
 
+function enableSidePanelOnActionClick() {
+  if (chrome.sidePanel?.setPanelBehavior) {
+    chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+  }
+}
+
+enableSidePanelOnActionClick();
+chrome.runtime.onInstalled.addListener(enableSidePanelOnActionClick);
+chrome.runtime.onStartup.addListener(enableSidePanelOnActionClick);
+
 async function getIsolatedTabsMap() {
   const data = await chrome.storage.session.get(SESSION_TABS_KEY);
   return data[SESSION_TABS_KEY] || {};
