@@ -213,28 +213,28 @@ async function openIsolatedTabsBatch({ items }) {
  * - If it's not a Discord tab, it navigates the current tab to Discord and logs in.
  */
 async function switchCurrentTab({ token, accountId, label }) {
-  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!activeTab || !activeTab.id) {
     const err = new Error('Could not find an active tab.');
     err.code = 'errNoActiveTab';
     throw err;
   }
 
-  const isDiscord = activeTab.url && activeTab.url.startsWith(DISCORD_ORIGIN);
+  const isoMap = await getIsolatedTabsMap();
+  const wasIsolated = Boolean(isoMap[String(activeTab.id)]);
 
-  if (!isDiscord) {
-    await chrome.tabs.update(activeTab.id, { url: DISCORD_LANDING_URL });
-    await waitForTabComplete(activeTab.id);
-  }
+  // Navigate to a lightweight same-origin page first so running Discord JS is
+  // completely unloaded and cannot overwrite localStorage.token on pagehide/unload.
+  await chrome.tabs.update(activeTab.id, { url: DISCORD_LANDING_URL });
+  await waitForTabComplete(activeTab.id);
 
   const results = await chrome.scripting.executeScript({
     target: { tabId: activeTab.id },
     world: 'MAIN',
-    args: [token],
-    func: (tok) => {
-      const isIsolated = Boolean(sessionStorage.getItem('__dtl_iso_token__'));
-      if (isIsolated) {
-        // Update only this isolated tab's sessionStorage
+    args: [token, wasIsolated],
+    func: (tok, isIso) => {
+      const hasIsoSession = isIso || Boolean(sessionStorage.getItem('__dtl_iso_token__'));
+      if (hasIsoSession) {
         const toRemove = [];
         for (let i = 0; i < sessionStorage.length; i++) {
           const k = sessionStorage.key(i);
@@ -247,21 +247,16 @@ async function switchCurrentTab({ token, accountId, label }) {
         }
         sessionStorage.setItem('__dtl_iso_token__', tok);
         sessionStorage.setItem('__dtl_kv_token', JSON.stringify(tok));
-        window.location.href = 'https://discord.com/app';
+        window.location.replace('https://discord.com/app');
         return { mode: 'isolated' };
       }
 
-      // Normal tab: Discord deletes window.localStorage, so grab a clean reference via iframe
-      const iframe = document.createElement('iframe');
-      iframe.style.display = 'none';
-      (document.body || document.documentElement).appendChild(iframe);
-      try {
-        const ls = iframe.contentWindow.localStorage;
-        ls.setItem('token', JSON.stringify(tok));
-      } finally {
-        iframe.remove();
-      }
-      window.location.href = 'https://discord.com/app';
+      // Normal tab: write cleanly to real localStorage and clear stale account cache
+      localStorage.setItem('token', JSON.stringify(tok));
+      localStorage.removeItem('tokens');
+      localStorage.removeItem('user_id_cache');
+      localStorage.removeItem('MultiAccountStore');
+      window.location.replace('https://discord.com/app');
       return { mode: 'normal' };
     },
   });
@@ -277,7 +272,7 @@ async function switchCurrentTab({ token, accountId, label }) {
  * Extract the token from the currently active Discord tab.
  */
 async function extractCurrentToken() {
-  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!activeTab || !activeTab.id || !activeTab.url || !activeTab.url.startsWith(DISCORD_ORIGIN)) {
     const err = new Error('Active tab is not discord.com.');
     err.code = 'errNotDiscordTab';
