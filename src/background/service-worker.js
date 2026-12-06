@@ -87,7 +87,9 @@ function waitForTabComplete(tabId, timeoutMs = 15000) {
       if (removedId === tabId && !settled) {
         settled = true;
         cleanup();
-        reject(new Error('탭이 로드되기 전에 닫혔습니다.'));
+        const err = new Error('Tab closed before finishing load.');
+        err.code = 'errTabClosed';
+        reject(err);
       }
     };
 
@@ -95,7 +97,9 @@ function waitForTabComplete(tabId, timeoutMs = 15000) {
       if (!settled) {
         settled = true;
         cleanup();
-        reject(new Error('Discord 페이지 로드 시간이 초과되었습니다.'));
+        const err = new Error('Timed out waiting for Discord to load.');
+        err.code = 'errTabTimeout';
+        reject(err);
       }
     }, timeoutMs);
 
@@ -155,7 +159,9 @@ async function openIsolatedTab({ token, accountId, label }) {
 async function switchCurrentTab({ token, accountId, label }) {
   const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!activeTab || !activeTab.id) {
-    throw new Error('활성화된 탭을 찾을 수 없습니다.');
+    const err = new Error('Could not find an active tab.');
+    err.code = 'errNoActiveTab';
+    throw err;
   }
 
   const isDiscord = activeTab.url && activeTab.url.startsWith(DISCORD_ORIGIN);
@@ -217,7 +223,9 @@ async function switchCurrentTab({ token, accountId, label }) {
 async function extractCurrentToken() {
   const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!activeTab || !activeTab.id || !activeTab.url || !activeTab.url.startsWith(DISCORD_ORIGIN)) {
-    throw new Error('현재 탭이 discord.com이 아닙니다. 디스코드 탭에서 실행해 주세요.');
+    const err = new Error('Active tab is not discord.com.');
+    err.code = 'errNotDiscordTab';
+    throw err;
   }
 
   const results = await chrome.scripting.executeScript({
@@ -256,7 +264,9 @@ async function extractCurrentToken() {
 
   const extracted = results?.[0]?.result;
   if (!extracted || !extracted.token) {
-    throw new Error('현재 디스코드 탭에서 로그인된 토큰을 찾을 수 없습니다.');
+    const err = new Error('No logged-in token found in active Discord tab.');
+    err.code = 'errNoTokenFound';
+    throw err;
   }
   return { ok: true, token: extracted.token, isIsolated: extracted.isIsolated };
 }
@@ -267,7 +277,7 @@ async function extractCurrentToken() {
 async function fetchProfile(token) {
   const cleaned = (token || '').trim().replace(/^"|"$/g, '');
   if (!cleaned) {
-    return { ok: false, status: 0, error: '토큰이 비어 있습니다.' };
+    return { ok: false, status: 0, errorCode: 'errEmptyToken', error: 'Token is empty.' };
   }
 
   const resp = await fetch('https://discord.com/api/v9/users/@me', {
@@ -281,7 +291,8 @@ async function fetchProfile(token) {
     return {
       ok: false,
       status: resp.status,
-      error: resp.status === 401 ? '유효하지 않거나 만료된 토큰입니다.' : `API 오류 (${resp.status})`,
+      errorCode: resp.status === 401 ? 'errInvalidToken' : 'errApiStatus',
+      error: resp.status === 401 ? 'Invalid or expired token.' : `API error (${resp.status})`,
     };
   }
 
@@ -361,11 +372,17 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         return { ok: true };
       }
       default:
-        return { ok: false, error: '알 수 없는 요청입니다.' };
+        return { ok: false, errorCode: 'errUnknownRequest', error: 'Unknown request.' };
     }
   })()
     .then((res) => sendResponse(res))
-    .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
+    .catch((err) =>
+      sendResponse({
+        ok: false,
+        errorCode: err?.code || null,
+        error: err?.message || String(err),
+      })
+    );
 
   return true; // Keep message channel open for async response
 });

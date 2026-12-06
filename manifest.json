@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Discord Multi-Token Login",
   "version": "1.0.0",
-  "description": "여러 Discord 토큰을 관리하고 원클릭 계정 전환 및 탭별 동시 다중 로그인을 지원합니다.",
+  "description": "Manage multiple Discord tokens with one-click account switching and simultaneous per-tab login.",
   "permissions": [
     "storage",
     "tabs",

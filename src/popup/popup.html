@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,18 +11,24 @@
     <header class="header">
       <div class="header-left">
         <div class="logo-dot" aria-hidden="true"></div>
-        <h1>Multi-Token</h1>
+        <h1 data-i18n="title">Multi-Token</h1>
         <span id="accountCount" class="count-pill">0</span>
       </div>
       <div class="header-actions">
-        <button id="btnExtract" class="icon-btn" aria-label="현재 디스코드 탭에서 토큰 추출" data-tooltip="현재 열려 있는 Discord 탭에서 로그인된 토큰을 자동으로 추출해 목록에 추가합니다.">
+        <select id="langSelect" class="lang-select" data-i18n-title="langTitle" title="Language" aria-label="Language">
+          <option value="en">EN</option>
+          <option value="ko">한국어</option>
+          <option value="zh">中文</option>
+          <option value="ja">日本語</option>
+        </select>
+        <button id="btnExtract" class="icon-btn" data-i18n-title="extractTitle" title="Extract token from current Discord tab">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
             <polyline points="7 10 12 15 17 10"/>
             <line x1="12" y1="15" x2="12" y2="3"/>
           </svg>
         </button>
-        <button id="btnToggleBulk" class="icon-btn" aria-label="여러 토큰 일괄 추가" data-tooltip="여러 개의 토큰을 한 줄에 하나씩 붙여넣어 한 번에 추가합니다.">
+        <button id="btnToggleBulk" class="icon-btn" data-i18n-title="bulkTitle" title="Bulk add tokens">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="8" y1="6" x2="21" y2="6"/>
             <line x1="8" y1="12" x2="21" y2="12"/>
@@ -32,7 +38,7 @@
             <line x1="3" y1="18" x2="3.01" y2="18"/>
           </svg>
         </button>
-        <button id="btnToggleBackup" class="icon-btn" aria-label="JSON 백업 / 복원" data-tooltip="저장된 토큰 목록을 JSON 텍스트로 복사하거나 붙여넣어 복원합니다.">
+        <button id="btnToggleBackup" class="icon-btn" data-i18n-title="backupTitle" title="JSON Backup / Restore">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
             <polyline points="17 21 17 13 7 13 7 21"/>
@@ -44,54 +50,50 @@
 
     <!-- Backup / Restore Drawer -->
     <section id="backupPanel" class="drawer hidden">
-      <div class="drawer-header">
-        <span class="drawer-title">JSON 백업 및 복원</span>
-        <button id="btnRefreshBackupJson" type="button" class="text-btn" data-tooltip="현재 저장된 계정 목록을 JSON 텍스트로 다시 불러옵니다.">현재 목록 표시</button>
-      </div>
-      <textarea id="inputBackupJson" class="textarea backup-textarea" rows="5" placeholder="여기에 JSON이 표시됩니다. 복원할 JSON을 붙여넣은 뒤 [복원]을 누르세요." spellcheck="false"></textarea>
+      <div class="drawer-title" data-i18n="backupHeading">JSON Backup &amp; Restore</div>
       <div class="drawer-actions">
-        <button id="btnCopyBackupJson" class="btn btn-secondary btn-sm" data-tooltip="표시된 JSON 백업 텍스트를 클립보드에 복사합니다.">클립보드 복사</button>
-        <button id="btnPasteBackupJson" class="btn btn-secondary btn-sm" data-tooltip="클립보드에 복사된 JSON 텍스트를 입력창에 붙여넣습니다.">붙여넣기</button>
-        <button id="btnRestoreJson" class="btn btn-primary btn-sm" data-tooltip="입력창의 JSON 텍스트에서 계정을 읽어와 목록에 추가합니다. (중복 자동 제외)">JSON 복원</button>
+        <button id="btnExportJson" class="btn btn-secondary btn-sm" data-i18n="exportJson">Export JSON</button>
+        <button id="btnImportJson" class="btn btn-secondary btn-sm" data-i18n="importJson">Import JSON</button>
+        <input id="fileImportInput" type="file" accept="application/json,.json" class="hidden" />
       </div>
-      <p class="drawer-hint">JSON 텍스트에는 원본 토큰이 포함되므로 안전하게 보관하세요.</p>
+      <p class="drawer-hint" data-i18n="backupHint">Exported JSON contains raw tokens. Keep it safe.</p>
     </section>
 
     <!-- Single Add Form -->
     <section id="singleAddSection" class="add-card">
       <div class="input-row">
-        <input id="inputLabel" type="text" class="input" placeholder="별명 (비워두면 유저명으로 자동 설정)" maxlength="40" />
+        <input id="inputLabel" type="text" class="input" data-i18n-placeholder="labelPlaceholder" placeholder="Nickname (auto-filled from username if blank)" maxlength="40" />
       </div>
       <div class="input-row token-row">
         <div class="token-input-wrap">
-          <input id="inputToken" type="password" class="input" placeholder="Discord 토큰 붙여넣기" autocomplete="off" spellcheck="false" />
-          <button id="btnToggleTokenVis" type="button" class="eye-btn" aria-label="토큰 보기/숨기기" data-tooltip="입력 중인 토큰을 보이거나 숨깁니다.">
+          <input id="inputToken" type="password" class="input" data-i18n-placeholder="tokenPlaceholder" placeholder="Paste Discord token" autocomplete="off" spellcheck="false" />
+          <button id="btnToggleTokenVis" type="button" class="eye-btn" data-i18n-title="toggleTokenVis" title="Show / Hide token">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
               <circle cx="12" cy="12" r="3"/>
             </svg>
           </button>
         </div>
-        <button id="btnAddToken" class="btn btn-primary" data-tooltip="입력한 토큰을 저장하고 Discord 프로필 정보를 자동으로 불러옵니다.">추가</button>
+        <button id="btnAddToken" class="btn btn-primary" data-i18n="addBtn">Add</button>
       </div>
     </section>
 
     <!-- Bulk Add Form -->
     <section id="bulkAddSection" class="add-card hidden">
       <div class="bulk-header">
-        <span>여러 토큰 일괄 추가 (한 줄에 하나씩)</span>
-        <button id="btnCloseBulk" class="text-btn" data-tooltip="토큰 하나씩 입력하는 기본 모드로 돌아갑니다.">단건 입력</button>
+        <span data-i18n="bulkHeading">Bulk add tokens (one per line)</span>
+        <button id="btnCloseBulk" class="text-btn" data-i18n="singleModeBtn">Single input</button>
       </div>
-      <textarea id="inputBulkTokens" class="textarea" rows="4" placeholder="토큰1&#10;별명:토큰2&#10;토큰3" spellcheck="false"></textarea>
+      <textarea id="inputBulkTokens" class="textarea" rows="4" data-i18n-placeholder="bulkPlaceholder" placeholder="token1&#10;nickname:token2&#10;email:password:token3" spellcheck="false"></textarea>
       <div class="bulk-footer">
-        <span class="hint-text">형식: <code>토큰</code> / <code>별명:토큰</code> / <code>이메일:비번:토큰</code></span>
-        <button id="btnBulkAdd" class="btn btn-primary btn-sm" data-tooltip="입력한 여러 줄의 토큰을 한 번에 저장하고 프로필을 조회합니다.">일괄 추가</button>
+        <span class="hint-text"><span data-i18n="bulkHintPrefix">Format:</span> <code>token</code> / <code>label:token</code> / <code>email:pass:token</code></span>
+        <button id="btnBulkAdd" class="btn btn-primary btn-sm" data-i18n="bulkAddBtn">Bulk Add</button>
       </div>
     </section>
 
     <!-- Search Bar -->
     <div id="searchWrap" class="search-wrap hidden">
-      <input id="inputSearch" type="text" class="input search-input" placeholder="별명 또는 @유저명 검색..." />
+      <input id="inputSearch" type="text" class="input search-input" data-i18n-placeholder="searchPlaceholder" placeholder="Search by nickname or @username..." />
     </div>
 
     <!-- Account List -->
@@ -99,22 +101,20 @@
 
     <!-- Empty State -->
     <div id="emptyState" class="empty-state hidden">
-      <p class="empty-title">저장된 토큰이 없습니다</p>
-      <p class="empty-sub">위에서 토큰을 추가하거나, 우측 상단의 다운로드 아이콘으로 현재 디스코드 탭의 토큰을 바로 추출해 보세요.</p>
+      <p class="empty-title" data-i18n="emptyTitle">No saved tokens</p>
+      <p class="empty-sub" data-i18n="emptySub">Add a token above, or click the download icon in the top-right to extract from your active Discord tab.</p>
     </div>
 
     <!-- Footer -->
     <footer class="footer">
-      <span>모든 토큰은 이 브라우저 로컬에만 저장됩니다.</span>
+      <span data-i18n="footerNote">All tokens are stored locally in this browser only.</span>
     </footer>
 
     <!-- Toast -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-
-    <!-- 1s Hover Tooltip -->
-    <div id="hoverTooltip" class="hover-tooltip hidden" role="tooltip"></div>
   </div>
 
+  <script src="i18n.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

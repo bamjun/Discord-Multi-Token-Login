@@ -93,6 +93,27 @@ body {
   gap: 4px;
 }
 
+.lang-select {
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 11px;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  margin-right: 2px;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.lang-select:hover,
+.lang-select:focus {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
 .icon-btn {
   display: inline-flex;
   align-items: center;
