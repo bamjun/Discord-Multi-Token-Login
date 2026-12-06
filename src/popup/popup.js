@@ -22,9 +22,13 @@ const elEmptyState = document.getElementById('emptyState');
 const elSearchWrap = document.getElementById('searchWrap');
 const elInputSearch = document.getElementById('inputSearch');
 const elSelectionBar = document.getElementById('selectionBar');
+const elSelectionBatchRow = document.getElementById('selectionBatchRow');
 const elChkSelectAll = document.getElementById('chkSelectAll');
 const elBtnClearSelection = document.getElementById('btnClearSelection');
 const elBtnOpenSelected = document.getElementById('btnOpenSelected');
+const elBtnBatchCopy = document.getElementById('btnBatchCopy');
+const elBtnBatchRecheck = document.getElementById('btnBatchRecheck');
+const elBtnBatchDelete = document.getElementById('btnBatchDelete');
 const elLangSelect = document.getElementById('langSelect');
 
 const elSingleAddSection = document.getElementById('singleAddSection');
@@ -194,6 +198,7 @@ function updateSelectionBar(filtered) {
 
   const totalSelected = selectedIds.size;
   elBtnClearSelection.classList.toggle('hidden', totalSelected === 0);
+  elSelectionBatchRow.classList.toggle('hidden', totalSelected === 0);
   elBtnOpenSelected.disabled = totalSelected === 0;
   elBtnOpenSelected.textContent =
     totalSelected > 0 ? tr('openSelectedBtn', { count: totalSelected }) : tr('openSelectedBtnIdle');
@@ -761,6 +766,70 @@ elBtnOpenSelected.addEventListener('click', async () => {
     render();
     showToast(formatBgError(res, 'toastBatchFail'), 'error');
   }
+});
+
+elBtnBatchCopy.addEventListener('click', async () => {
+  const selectedAccounts = accounts.filter((a) => selectedIds.has(a.id));
+  if (selectedAccounts.length === 0) return;
+
+  const text = selectedAccounts.map((a) => a.token).join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(tr('toastBatchCopied', { count: selectedAccounts.length }), 'success');
+  } catch {
+    showToast(tr('toastCopyFail'), 'error');
+  }
+});
+
+elBtnBatchRecheck.addEventListener('click', async () => {
+  const selectedAccounts = accounts.filter((a) => selectedIds.has(a.id));
+  if (selectedAccounts.length === 0) return;
+
+  hideHoverTooltip();
+  elBtnBatchRecheck.disabled = true;
+  elBtnBatchDelete.disabled = true;
+  elBtnOpenSelected.disabled = true;
+  showToast(tr('toastBatchRechecking', { count: selectedAccounts.length }), 'info', 4000);
+
+  const CHUNK_SIZE = 5;
+  let valid = 0;
+  let invalid = 0;
+
+  for (let i = 0; i < selectedAccounts.length; i += CHUNK_SIZE) {
+    const chunk = selectedAccounts.slice(i, i + CHUNK_SIZE);
+    const results = await Promise.all(chunk.map((acc) => fetchAndAttachProfile(acc)));
+    for (const res of results) {
+      if (res.ok) valid++;
+      else invalid++;
+    }
+    render();
+  }
+
+  elBtnBatchRecheck.disabled = false;
+  elBtnBatchDelete.disabled = false;
+  render();
+  showToast(
+    tr('toastBatchRecheckDone', { total: selectedAccounts.length, valid, invalid }),
+    invalid === 0 ? 'success' : 'info',
+    3500
+  );
+});
+
+elBtnBatchDelete.addEventListener('click', async () => {
+  const selectedAccounts = accounts.filter((a) => selectedIds.has(a.id));
+  if (selectedAccounts.length === 0) return;
+
+  const ok = window.confirm(tr('confirmBatchDelete', { count: selectedAccounts.length }));
+  if (!ok) return;
+
+  hideHoverTooltip();
+  const count = selectedAccounts.length;
+  accounts = accounts.filter((a) => !selectedIds.has(a.id));
+  selectedIds.clear();
+  lastSelectedId = null;
+  await saveAccounts();
+  render();
+  showToast(tr('toastBatchDeleted', { count }), 'info');
 });
 
 // 1-second hover tooltip for all buttons with [data-tooltip]

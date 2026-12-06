@@ -102,13 +102,20 @@
 
     <!-- Multi-Select Action Bar -->
     <div id="selectionBar" class="selection-bar hidden">
-      <label class="select-all-label" data-i18n-tooltip="selectAllTooltip" data-tooltip="Select or deselect all currently shown accounts. Tip: Shift+Click a card checkbox to select a range.">
-        <input id="chkSelectAll" type="checkbox" class="checkbox" />
-        <span data-i18n="selectAllLabel">Select all</span>
-      </label>
-      <div class="selection-actions">
-        <button id="btnClearSelection" type="button" class="text-btn hidden" data-i18n="clearSelectionBtn" data-i18n-tooltip="clearSelectionTooltip" data-tooltip="Deselect all selected accounts.">Clear</button>
-        <button id="btnOpenSelected" type="button" class="btn btn-green btn-sm" disabled data-i18n-tooltip="openSelectedTooltip" data-tooltip="Open a separate isolated Discord tab for every selected account at once.">Open Selected</button>
+      <div class="selection-top-row">
+        <label class="select-all-label" data-i18n-tooltip="selectAllTooltip" data-tooltip="Select or deselect all currently shown accounts. Tip: Shift+Click a card checkbox to select a range.">
+          <input id="chkSelectAll" type="checkbox" class="checkbox" />
+          <span data-i18n="selectAllLabel">Select all</span>
+        </label>
+        <div class="selection-actions">
+          <button id="btnClearSelection" type="button" class="text-btn hidden" data-i18n="clearSelectionBtn" data-i18n-tooltip="clearSelectionTooltip" data-tooltip="Deselect all selected accounts.">Clear</button>
+          <button id="btnOpenSelected" type="button" class="btn btn-green btn-sm" disabled data-i18n-tooltip="openSelectedTooltip" data-tooltip="Open a separate isolated Discord tab for every selected account at once.">Open Selected</button>
+        </div>
+      </div>
+      <div id="selectionBatchRow" class="selection-batch-row hidden">
+        <button id="btnBatchCopy" type="button" class="btn btn-secondary btn-sm" data-i18n="batchCopyBtn" data-i18n-tooltip="batchCopyTooltip" data-tooltip="Copy all selected tokens to the clipboard, separated by newlines.">Copy Tokens</button>
+        <button id="btnBatchRecheck" type="button" class="btn btn-secondary btn-sm" data-i18n="batchRecheckBtn" data-i18n-tooltip="batchRecheckTooltip" data-tooltip="Re-check Discord profile and token validity for all selected accounts.">Check Validity</button>
+        <button id="btnBatchDelete" type="button" class="btn btn-danger btn-sm" data-i18n="batchDeleteBtn" data-i18n-tooltip="batchDeleteTooltip" data-tooltip="Delete all selected accounts from the saved list.">Delete</button>
       </div>
     </div>
 
