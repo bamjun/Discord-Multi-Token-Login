@@ -38,6 +38,7 @@ const elBtnCopyBackupJson = document.getElementById('btnCopyBackupJson');
 const elBtnPasteBackupJson = document.getElementById('btnPasteBackupJson');
 const elBtnRestoreJson = document.getElementById('btnRestoreJson');
 const elToast = document.getElementById('toast');
+const elHoverTooltip = document.getElementById('hoverTooltip');
 
 function showToast(message, type = 'info', durationMs = 2600) {
   elToast.textContent = message;
@@ -164,7 +165,7 @@ function render() {
         <div class="card-info">
           <div class="card-title-row">
             <span class="card-label" title="${escapeHtml(displayLabel)}">${escapeHtml(displayLabel)}</span>
-            ${isoTab ? `<button class="iso-pill" data-action="focus-iso" title="열려있는 격리 탭으로 이동">격리 탭</button>` : ''}
+            ${isoTab ? `<button class="iso-pill" data-action="focus-iso" data-tooltip="이 계정으로 열려 있는 동시 로그인 격리 탭으로 바로 이동합니다.">격리 탭</button>` : ''}
           </div>
           <div class="card-sub">
             <span class="card-handle">${escapeHtml(handleText)}</span>
@@ -173,25 +174,25 @@ function render() {
           </div>
         </div>
         <div class="card-mini-actions">
-          <button class="icon-btn" data-action="copy" title="토큰 복사">
+          <button class="icon-btn" data-action="copy" aria-label="토큰 복사" data-tooltip="이 계정의 원본 토큰을 클립보드에 복사합니다.">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
             </svg>
           </button>
-          <button class="icon-btn" data-action="refresh" title="프로필/유효성 새로고침">
+          <button class="icon-btn" data-action="refresh" aria-label="프로필 새로고침" data-tooltip="Discord API로 유저명·아바타 및 토큰 유효성을 다시 확인합니다.">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="23 4 23 10 17 10"/>
               <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
             </svg>
           </button>
-          <button class="icon-btn" data-action="edit" title="별명 수정">
+          <button class="icon-btn" data-action="edit" aria-label="별명 수정" data-tooltip="목록에 표시되는 이 계정의 별명을 수정합니다.">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 20h9"/>
               <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
             </svg>
           </button>
-          <button class="icon-btn danger" data-action="delete" title="삭제">
+          <button class="icon-btn danger" data-action="delete" aria-label="삭제" data-tooltip="이 계정을 저장 목록에서 삭제합니다.">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="3 6 5 6 21 6"/>
               <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
@@ -202,8 +203,8 @@ function render() {
         </div>
       </div>
       <div class="card-actions">
-        <button class="btn btn-primary" data-action="switch">현재 탭 전환</button>
-        <button class="btn btn-green" data-action="open-iso">새 탭 동시 로그인</button>
+        <button class="btn btn-primary" data-action="switch" data-tooltip="현재 활성화된 Discord 탭을 이 계정으로 바로 전환합니다.">현재 탭 전환</button>
+        <button class="btn btn-green" data-action="open-iso" data-tooltip="다른 탭의 로그인을 유지한 채, 새 격리 탭에서 이 계정으로 동시에 로그인합니다.">새 탭 동시 로그인</button>
       </div>
     `;
 
@@ -570,6 +571,74 @@ elInputSearch.addEventListener('input', (e) => {
   searchQuery = e.target.value;
   render();
 });
+
+// 1-second hover tooltip for all buttons with [data-tooltip]
+const TOOLTIP_DELAY_MS = 1000;
+let tooltipTimer = null;
+let tooltipTarget = null;
+
+function hideHoverTooltip() {
+  clearTimeout(tooltipTimer);
+  tooltipTimer = null;
+  tooltipTarget = null;
+  elHoverTooltip.classList.remove('visible');
+  elHoverTooltip.classList.add('hidden');
+}
+
+function positionHoverTooltip(target) {
+  const rect = target.getBoundingClientRect();
+  const margin = 8;
+  const gap = 7;
+
+  elHoverTooltip.style.left = '0px';
+  elHoverTooltip.style.top = '0px';
+  elHoverTooltip.classList.remove('hidden');
+
+  const tipRect = elHoverTooltip.getBoundingClientRect();
+  let left = rect.left + rect.width / 2 - tipRect.width / 2;
+  left = Math.max(margin, Math.min(left, window.innerWidth - tipRect.width - margin));
+
+  let top = rect.bottom + gap;
+  if (top + tipRect.height + margin > window.innerHeight && rect.top - tipRect.height - gap >= margin) {
+    top = rect.top - tipRect.height - gap;
+  }
+
+  elHoverTooltip.style.left = `${Math.round(left)}px`;
+  elHoverTooltip.style.top = `${Math.round(top)}px`;
+  requestAnimationFrame(() => {
+    if (tooltipTarget === target) {
+      elHoverTooltip.classList.add('visible');
+    }
+  });
+}
+
+document.addEventListener('mouseover', (e) => {
+  const target = e.target.closest('[data-tooltip]');
+  if (!target) return;
+  if (target === tooltipTarget) return;
+
+  hideHoverTooltip();
+  const text = target.getAttribute('data-tooltip');
+  if (!text) return;
+
+  tooltipTarget = target;
+  tooltipTimer = setTimeout(() => {
+    if (tooltipTarget !== target || !target.isConnected) return;
+    elHoverTooltip.textContent = text;
+    positionHoverTooltip(target);
+  }, TOOLTIP_DELAY_MS);
+});
+
+document.addEventListener('mouseout', (e) => {
+  if (!tooltipTarget) return;
+  const related = e.relatedTarget;
+  if (related && tooltipTarget.contains(related)) return;
+  hideHoverTooltip();
+});
+
+document.addEventListener('mousedown', hideHoverTooltip);
+window.addEventListener('blur', hideHoverTooltip);
+elAccountList.addEventListener('scroll', hideHoverTooltip, { passive: true });
 
 // Keep open sidebar in sync when isolated tabs open/close or accounts change
 chrome.storage.onChanged.addListener((changes, areaName) => {
