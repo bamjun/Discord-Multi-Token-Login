@@ -301,7 +301,13 @@ async function extractCurrentToken() {
         return { token: isoToken, isIsolated: true };
       }
 
-      // 2. Discord in-memory Webpack TokenManager (works even when Discord clears localStorage.token)
+      // 2. Passively captured token from document_start / Authorization header
+      const captured = clean(window[Symbol.for('__dtl_captured_token__')]);
+      if (captured) {
+        return { token: captured, isIsolated: false };
+      }
+
+      // 3. Discord in-memory Webpack TokenManager (scan all minified export keys)
       if (Array.isArray(window.webpackChunkdiscord_app)) {
         try {
           let memToken = null;
@@ -312,19 +318,40 @@ async function extractCurrentToken() {
               if (!req || !req.c) return;
               for (const mod of Object.values(req.c)) {
                 const exp = mod && mod.exports;
-                if (!exp) continue;
-                const candidates = [exp, exp.default, exp.Z, exp.ZP];
-                for (const obj of candidates) {
-                  if (obj && typeof obj.getToken === 'function') {
+                if (!exp || (typeof exp !== 'object' && typeof exp !== 'function')) continue;
+                const checkObj = (obj) => {
+                  if (!obj || (typeof obj !== 'object' && typeof obj !== 'function')) return null;
+                  if (typeof obj.getToken === 'function') {
                     try {
-                      const t = clean(obj.getToken());
-                      if (t) {
-                        memToken = t;
-                        return;
-                      }
+                      return clean(obj.getToken());
                     } catch {
-                      // ignore non-token getToken implementations
+                      return null;
                     }
+                  }
+                  return null;
+                };
+                const direct = checkObj(exp);
+                if (direct) {
+                  memToken = direct;
+                  return;
+                }
+                let keys = [];
+                try {
+                  keys = Object.keys(exp);
+                } catch {
+                  continue;
+                }
+                for (const key of keys) {
+                  let val;
+                  try {
+                    val = exp[key];
+                  } catch {
+                    continue;
+                  }
+                  const found = checkObj(val);
+                  if (found) {
+                    memToken = found;
+                    return;
                   }
                 }
               }

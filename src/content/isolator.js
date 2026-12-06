@@ -42,7 +42,65 @@
 
   const isoToken = origGetItem.call(realSession, ISO_TOKEN_KEY);
   if (!isoToken) {
-    // Normal (non-isolated) Discord tab — do nothing.
+    // Normal (non-isolated) Discord tab: passively capture active token once from
+    // Discord's own API Authorization header so "Extract token" works even when
+    // Discord clears localStorage.token and mangles Webpack exports.
+    const CAPTURE_SYM = Symbol.for('__dtl_captured_token__');
+    const looksLikeToken = (val) => {
+      if (typeof val !== 'string') return false;
+      const s = val.trim();
+      return s.length >= 40 && !s.includes(' ') && s.split('.').length >= 3;
+    };
+
+    try {
+      const bootToken = origGetItem.call(realLocal, 'token');
+      if (bootToken) {
+        let cleaned = bootToken.trim();
+        try {
+          const parsed = JSON.parse(cleaned);
+          if (typeof parsed === 'string') cleaned = parsed.trim();
+        } catch {
+          cleaned = cleaned.replace(/^["']|["']$/g, '').trim();
+        }
+        if (looksLikeToken(cleaned)) {
+          window[CAPTURE_SYM] = cleaned;
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    const origSetHeader = XMLHttpRequest.prototype.setRequestHeader;
+    XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
+      if (typeof name === 'string' && name.toLowerCase() === 'authorization' && looksLikeToken(value)) {
+        window[CAPTURE_SYM] = value.trim();
+        XMLHttpRequest.prototype.setRequestHeader = origSetHeader;
+      }
+      return origSetHeader.call(this, name, value);
+    };
+
+    const origFetch = window.fetch;
+    if (typeof origFetch === 'function') {
+      window.fetch = function (input, init) {
+        try {
+          const headers = init && init.headers;
+          let auth = null;
+          if (headers instanceof Headers) {
+            auth = headers.get('authorization') || headers.get('Authorization');
+          } else if (headers && typeof headers === 'object') {
+            auth = headers.Authorization || headers.authorization;
+          }
+          if (looksLikeToken(auth)) {
+            window[CAPTURE_SYM] = auth.trim();
+            window.fetch = origFetch;
+          }
+        } catch {
+          // ignore
+        }
+        return origFetch.apply(this, arguments);
+      };
+    }
+
     return;
   }
 
