@@ -15,20 +15,20 @@
         <span id="accountCount" class="count-pill">0</span>
       </div>
       <div class="header-actions">
-        <select id="langSelect" class="lang-select" data-i18n-title="langTitle" title="Language" aria-label="Language">
+        <select id="langSelect" class="lang-select" data-i18n-aria="langTitle" data-i18n-tooltip="langTooltip" aria-label="Language" data-tooltip="Change the interface language (English, Korean, Chinese, Japanese).">
           <option value="en">EN</option>
           <option value="ko">한국어</option>
           <option value="zh">中文</option>
           <option value="ja">日本語</option>
         </select>
-        <button id="btnExtract" class="icon-btn" data-i18n-title="extractTitle" title="Extract token from current Discord tab">
+        <button id="btnExtract" class="icon-btn" data-i18n-aria="extractAria" data-i18n-tooltip="extractTooltip" aria-label="Extract token from current Discord tab" data-tooltip="Automatically extract the logged-in token from the active Discord tab and add it to the list.">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
             <polyline points="7 10 12 15 17 10"/>
             <line x1="12" y1="15" x2="12" y2="3"/>
           </svg>
         </button>
-        <button id="btnToggleBulk" class="icon-btn" data-i18n-title="bulkTitle" title="Bulk add tokens">
+        <button id="btnToggleBulk" class="icon-btn" data-i18n-aria="bulkAria" data-i18n-tooltip="bulkTooltip" aria-label="Bulk add tokens" data-tooltip="Paste multiple tokens (one per line) to add them all at once.">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="8" y1="6" x2="21" y2="6"/>
             <line x1="8" y1="12" x2="21" y2="12"/>
@@ -38,7 +38,7 @@
             <line x1="3" y1="18" x2="3.01" y2="18"/>
           </svg>
         </button>
-        <button id="btnToggleBackup" class="icon-btn" data-i18n-title="backupTitle" title="JSON Backup / Restore">
+        <button id="btnToggleBackup" class="icon-btn" data-i18n-aria="backupAria" data-i18n-tooltip="backupTooltip" aria-label="JSON Backup / Restore" data-tooltip="Copy your saved token list as JSON text or paste JSON to restore.">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
             <polyline points="17 21 17 13 7 13 7 21"/>
@@ -50,13 +50,17 @@
 
     <!-- Backup / Restore Drawer -->
     <section id="backupPanel" class="drawer hidden">
-      <div class="drawer-title" data-i18n="backupHeading">JSON Backup &amp; Restore</div>
-      <div class="drawer-actions">
-        <button id="btnExportJson" class="btn btn-secondary btn-sm" data-i18n="exportJson">Export JSON</button>
-        <button id="btnImportJson" class="btn btn-secondary btn-sm" data-i18n="importJson">Import JSON</button>
-        <input id="fileImportInput" type="file" accept="application/json,.json" class="hidden" />
+      <div class="drawer-header">
+        <span class="drawer-title" data-i18n="backupHeading">JSON Backup &amp; Restore</span>
+        <button id="btnRefreshBackupJson" type="button" class="text-btn" data-i18n="refreshBackupBtn" data-i18n-tooltip="refreshBackupTooltip" data-tooltip="Reload the currently saved accounts as JSON text.">Show current list</button>
       </div>
-      <p class="drawer-hint" data-i18n="backupHint">Exported JSON contains raw tokens. Keep it safe.</p>
+      <textarea id="inputBackupJson" class="textarea backup-textarea" rows="5" data-i18n-placeholder="backupPlaceholder" placeholder="JSON will appear here. Paste backup JSON and click [Restore JSON]." spellcheck="false"></textarea>
+      <div class="drawer-actions">
+        <button id="btnCopyBackupJson" class="btn btn-secondary btn-sm" data-i18n="copyJsonBtn" data-i18n-tooltip="copyJsonTooltip" data-tooltip="Copy the JSON backup text to your clipboard.">Copy JSON</button>
+        <button id="btnPasteBackupJson" class="btn btn-secondary btn-sm" data-i18n="pasteJsonBtn" data-i18n-tooltip="pasteJsonTooltip" data-tooltip="Paste JSON text from your clipboard into the box.">Paste</button>
+        <button id="btnRestoreJson" class="btn btn-primary btn-sm" data-i18n="restoreJsonBtn" data-i18n-tooltip="restoreJsonTooltip" data-tooltip="Parse accounts from the JSON text and add them to the list (duplicates skipped).">Restore JSON</button>
+      </div>
+      <p class="drawer-hint" data-i18n="backupHint">JSON text contains raw tokens. Keep it safe.</p>
     </section>
 
     <!-- Single Add Form -->
@@ -67,14 +71,14 @@
       <div class="input-row token-row">
         <div class="token-input-wrap">
           <input id="inputToken" type="password" class="input" data-i18n-placeholder="tokenPlaceholder" placeholder="Paste Discord token" autocomplete="off" spellcheck="false" />
-          <button id="btnToggleTokenVis" type="button" class="eye-btn" data-i18n-title="toggleTokenVis" title="Show / Hide token">
+          <button id="btnToggleTokenVis" type="button" class="eye-btn" data-i18n-aria="toggleTokenVisAria" data-i18n-tooltip="toggleTokenVisTooltip" aria-label="Show / Hide token" data-tooltip="Toggle visibility of the token you are typing.">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
               <circle cx="12" cy="12" r="3"/>
             </svg>
           </button>
         </div>
-        <button id="btnAddToken" class="btn btn-primary" data-i18n="addBtn">Add</button>
+        <button id="btnAddToken" class="btn btn-primary" data-i18n="addBtn" data-i18n-tooltip="addBtnTooltip" data-tooltip="Save this token and automatically fetch its Discord profile.">Add</button>
       </div>
     </section>
 
@@ -82,12 +86,12 @@
     <section id="bulkAddSection" class="add-card hidden">
       <div class="bulk-header">
         <span data-i18n="bulkHeading">Bulk add tokens (one per line)</span>
-        <button id="btnCloseBulk" class="text-btn" data-i18n="singleModeBtn">Single input</button>
+        <button id="btnCloseBulk" class="text-btn" data-i18n="singleModeBtn" data-i18n-tooltip="singleModeTooltip" data-tooltip="Return to single-token input mode.">Single input</button>
       </div>
       <textarea id="inputBulkTokens" class="textarea" rows="4" data-i18n-placeholder="bulkPlaceholder" placeholder="token1&#10;nickname:token2&#10;email:password:token3" spellcheck="false"></textarea>
       <div class="bulk-footer">
         <span class="hint-text"><span data-i18n="bulkHintPrefix">Format:</span> <code>token</code> / <code>label:token</code> / <code>email:pass:token</code></span>
-        <button id="btnBulkAdd" class="btn btn-primary btn-sm" data-i18n="bulkAddBtn">Bulk Add</button>
+        <button id="btnBulkAdd" class="btn btn-primary btn-sm" data-i18n="bulkAddBtn" data-i18n-tooltip="bulkAddTooltip" data-tooltip="Save all entered tokens at once and fetch their profiles.">Bulk Add</button>
       </div>
     </section>
 
@@ -112,6 +116,9 @@
 
     <!-- Toast -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- 1s Hover Tooltip -->
+    <div id="hoverTooltip" class="hover-tooltip hidden" role="tooltip"></div>
   </div>
 
   <script src="i18n.js"></script>

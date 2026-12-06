@@ -1,5 +1,5 @@
 /**
- * Discord Multi-Token Login — Popup UI Logic
+ * Discord Multi-Token Login — Popup / Side Panel UI Logic
  */
 
 const STORAGE_KEY = 'accounts';
@@ -37,10 +37,13 @@ const elBtnCloseBulk = document.getElementById('btnCloseBulk');
 
 const elBtnExtract = document.getElementById('btnExtract');
 const elBtnToggleBackup = document.getElementById('btnToggleBackup');
-const elBtnExportJson = document.getElementById('btnExportJson');
-const elBtnImportJson = document.getElementById('btnImportJson');
-const elFileImportInput = document.getElementById('fileImportInput');
+const elBtnRefreshBackupJson = document.getElementById('btnRefreshBackupJson');
+const elInputBackupJson = document.getElementById('inputBackupJson');
+const elBtnCopyBackupJson = document.getElementById('btnCopyBackupJson');
+const elBtnPasteBackupJson = document.getElementById('btnPasteBackupJson');
+const elBtnRestoreJson = document.getElementById('btnRestoreJson');
 const elToast = document.getElementById('toast');
+const elHoverTooltip = document.getElementById('hoverTooltip');
 
 function tr(key, vars) {
   return t(currentLang, key, vars);
@@ -60,8 +63,11 @@ function applyTranslations() {
   for (const el of document.querySelectorAll('[data-i18n]')) {
     el.textContent = tr(el.dataset.i18n);
   }
-  for (const el of document.querySelectorAll('[data-i18n-title]')) {
-    el.title = tr(el.dataset.i18nTitle);
+  for (const el of document.querySelectorAll('[data-i18n-aria]')) {
+    el.setAttribute('aria-label', tr(el.dataset.i18nAria));
+  }
+  for (const el of document.querySelectorAll('[data-i18n-tooltip]')) {
+    el.setAttribute('data-tooltip', tr(el.dataset.i18nTooltip));
   }
   for (const el of document.querySelectorAll('[data-i18n-placeholder]')) {
     el.placeholder = tr(el.dataset.i18nPlaceholder);
@@ -214,7 +220,7 @@ function render() {
             <span class="card-label" title="${escapeHtml(displayLabel)}">${escapeHtml(displayLabel)}</span>
             ${
               isoTab
-                ? `<button class="iso-pill" data-action="focus-iso" title="${escapeHtml(tr('isoBadgeTitle'))}">${escapeHtml(tr('isoBadge'))}</button>`
+                ? `<button class="iso-pill" data-action="focus-iso" data-tooltip="${escapeHtml(tr('isoBadgeTooltip'))}">${escapeHtml(tr('isoBadge'))}</button>`
                 : ''
             }
           </div>
@@ -225,25 +231,25 @@ function render() {
           </div>
         </div>
         <div class="card-mini-actions">
-          <button class="icon-btn" data-action="copy" title="${escapeHtml(tr('copyTitle'))}">
+          <button class="icon-btn" data-action="copy" aria-label="${escapeHtml(tr('copyAria'))}" data-tooltip="${escapeHtml(tr('copyTooltip'))}">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
             </svg>
           </button>
-          <button class="icon-btn" data-action="refresh" title="${escapeHtml(tr('refreshTitle'))}">
+          <button class="icon-btn" data-action="refresh" aria-label="${escapeHtml(tr('refreshAria'))}" data-tooltip="${escapeHtml(tr('refreshTooltip'))}">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="23 4 23 10 17 10"/>
               <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
             </svg>
           </button>
-          <button class="icon-btn" data-action="edit" title="${escapeHtml(tr('editTitle'))}">
+          <button class="icon-btn" data-action="edit" aria-label="${escapeHtml(tr('editAria'))}" data-tooltip="${escapeHtml(tr('editTooltip'))}">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 20h9"/>
               <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
             </svg>
           </button>
-          <button class="icon-btn danger" data-action="delete" title="${escapeHtml(tr('deleteTitle'))}">
+          <button class="icon-btn danger" data-action="delete" aria-label="${escapeHtml(tr('deleteAria'))}" data-tooltip="${escapeHtml(tr('deleteTooltip'))}">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="3 6 5 6 21 6"/>
               <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
@@ -254,8 +260,8 @@ function render() {
         </div>
       </div>
       <div class="card-actions">
-        <button class="btn btn-primary" data-action="switch">${escapeHtml(tr('switchBtn'))}</button>
-        <button class="btn btn-green" data-action="open-iso">${escapeHtml(tr('openIsoBtn'))}</button>
+        <button class="btn btn-primary" data-action="switch" data-tooltip="${escapeHtml(tr('switchTooltip'))}">${escapeHtml(tr('switchBtn'))}</button>
+        <button class="btn btn-green" data-action="open-iso" data-tooltip="${escapeHtml(tr('openIsoTooltip'))}">${escapeHtml(tr('openIsoBtn'))}</button>
       </div>
     `;
 
@@ -274,7 +280,6 @@ function render() {
         btn.disabled = false;
         if (res.ok) {
           showToast(tr('toastSwitched', { label: displayLabel }), 'success');
-          window.close();
         } else {
           showToast(formatBgError(res, 'toastSwitchFail'), 'error');
         }
@@ -287,14 +292,14 @@ function render() {
         });
         btn.disabled = false;
         if (res.ok) {
+          await refreshIsolatedTabs();
+          render();
           showToast(tr('toastIsoOpened', { label: displayLabel }), 'success');
-          window.close();
         } else {
           showToast(formatBgError(res, 'toastIsoFail'), 'error');
         }
       } else if (action === 'focus-iso' && isoTab) {
         await sendBg('FOCUS_TAB', { tabId: isoTab.tabId });
-        window.close();
       } else if (action === 'copy') {
         try {
           await navigator.clipboard.writeText(acc.token);
@@ -377,8 +382,26 @@ async function addSingleAccount(rawToken, rawLabel = '') {
   return true;
 }
 
+function buildBackupJsonText() {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    version: 1,
+    accounts: accounts.map(({ label, token, profile }) => ({
+      label,
+      token,
+      profile: profile || null,
+    })),
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+function populateBackupTextarea() {
+  elInputBackupJson.value = accounts.length > 0 ? buildBackupJsonText() : '';
+}
+
 // Event Listeners
 elLangSelect.addEventListener('change', (e) => {
+  hideHoverTooltip();
   saveLanguage(e.target.value);
 });
 
@@ -508,48 +531,65 @@ elBtnToggleBackup.addEventListener('click', () => {
   const isHidden = elBackupPanel.classList.contains('hidden');
   elBackupPanel.classList.toggle('hidden', !isHidden);
   elBtnToggleBackup.classList.toggle('active', isHidden);
+  if (isHidden) {
+    populateBackupTextarea();
+  }
 });
 
-elBtnExportJson.addEventListener('click', () => {
+elBtnRefreshBackupJson.addEventListener('click', () => {
   if (accounts.length === 0) {
-    showToast(tr('toastNothingToExport'), 'error');
+    elInputBackupJson.value = '';
+    showToast(tr('toastBackupEmptyList'), 'info');
     return;
   }
-  const payload = {
-    exportedAt: new Date().toISOString(),
-    version: 1,
-    accounts: accounts.map(({ label, token, profile }) => ({
-      label,
-      token,
-      profile: profile || null,
-    })),
-  };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  const dateStr = new Date().toISOString().slice(0, 10);
-  a.href = url;
-  a.download = `discord-tokens-backup-${dateStr}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-  showToast(tr('toastExported', { count: accounts.length }), 'success');
+  populateBackupTextarea();
+  showToast(tr('toastBackupRefreshed', { count: accounts.length }), 'info');
 });
 
-elBtnImportJson.addEventListener('click', () => {
-  elFileImportInput.value = '';
-  elFileImportInput.click();
-});
-
-elFileImportInput.addEventListener('change', async (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-
+elBtnCopyBackupJson.addEventListener('click', async () => {
+  const text = elInputBackupJson.value.trim() || (accounts.length > 0 ? buildBackupJsonText() : '');
+  if (!text) {
+    showToast(tr('toastBackupNothingToCopy'), 'error');
+    return;
+  }
+  elInputBackupJson.value = text;
   try {
-    const text = await file.text();
+    await navigator.clipboard.writeText(text);
+    showToast(tr('toastBackupCopied'), 'success');
+  } catch {
+    elInputBackupJson.select();
+    showToast(tr('toastBackupCopyFail'), 'error');
+  }
+});
+
+elBtnPasteBackupJson.addEventListener('click', async () => {
+  try {
+    const clipText = await navigator.clipboard.readText();
+    if (!clipText.trim()) {
+      showToast(tr('toastClipboardEmpty'), 'error');
+      return;
+    }
+    elInputBackupJson.value = clipText;
+    showToast(tr('toastClipboardPasted'), 'info');
+  } catch {
+    elInputBackupJson.focus();
+    showToast(tr('toastClipboardManualPaste'), 'info');
+  }
+});
+
+elBtnRestoreJson.addEventListener('click', async () => {
+  const text = elInputBackupJson.value.trim();
+  if (!text) {
+    showToast(tr('toastRestoreEmpty'), 'error');
+    return;
+  }
+
+  elBtnRestoreJson.disabled = true;
+  try {
     const parsed = JSON.parse(text);
     const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.accounts) ? parsed.accounts : null;
     if (!list) {
-      throw new Error(tr('toastImportInvalid'));
+      throw new Error(tr('toastRestoreInvalid'));
     }
 
     let added = 0;
@@ -582,20 +622,108 @@ elFileImportInput.addEventListener('change', async (e) => {
       await Promise.all(toRefresh.map((acc) => fetchAndAttachProfile(acc)));
       render();
     }
+    populateBackupTextarea();
     showToast(
       skipped > 0
-        ? tr('toastImportDoneSkipped', { added, skipped })
-        : tr('toastImportDone', { added }),
+        ? tr('toastRestoreDoneSkipped', { added, skipped })
+        : tr('toastRestoreDone', { added }),
       'success'
     );
   } catch (err) {
-    showToast(err?.message || tr('toastImportFail'), 'error');
+    showToast(err?.message || tr('toastRestoreParseFail'), 'error');
+  } finally {
+    elBtnRestoreJson.disabled = false;
   }
 });
 
 elInputSearch.addEventListener('input', (e) => {
   searchQuery = e.target.value;
   render();
+});
+
+// 1-second hover tooltip for all buttons with [data-tooltip]
+const TOOLTIP_DELAY_MS = 1000;
+let tooltipTimer = null;
+let tooltipTarget = null;
+
+function hideHoverTooltip() {
+  clearTimeout(tooltipTimer);
+  tooltipTimer = null;
+  tooltipTarget = null;
+  elHoverTooltip.classList.remove('visible');
+  elHoverTooltip.classList.add('hidden');
+}
+
+function positionHoverTooltip(target) {
+  const rect = target.getBoundingClientRect();
+  const margin = 8;
+  const gap = 7;
+
+  elHoverTooltip.style.left = '0px';
+  elHoverTooltip.style.top = '0px';
+  elHoverTooltip.classList.remove('hidden');
+
+  const tipRect = elHoverTooltip.getBoundingClientRect();
+  let left = rect.left + rect.width / 2 - tipRect.width / 2;
+  left = Math.max(margin, Math.min(left, window.innerWidth - tipRect.width - margin));
+
+  let top = rect.bottom + gap;
+  if (top + tipRect.height + margin > window.innerHeight && rect.top - tipRect.height - gap >= margin) {
+    top = rect.top - tipRect.height - gap;
+  }
+
+  elHoverTooltip.style.left = `${Math.round(left)}px`;
+  elHoverTooltip.style.top = `${Math.round(top)}px`;
+  requestAnimationFrame(() => {
+    if (tooltipTarget === target) {
+      elHoverTooltip.classList.add('visible');
+    }
+  });
+}
+
+document.addEventListener('mouseover', (e) => {
+  const target = e.target.closest('[data-tooltip]');
+  if (!target) return;
+  if (target === tooltipTarget) return;
+
+  hideHoverTooltip();
+  const text = target.getAttribute('data-tooltip');
+  if (!text) return;
+
+  tooltipTarget = target;
+  tooltipTimer = setTimeout(() => {
+    if (tooltipTarget !== target || !target.isConnected) return;
+    elHoverTooltip.textContent = text;
+    positionHoverTooltip(target);
+  }, TOOLTIP_DELAY_MS);
+});
+
+document.addEventListener('mouseout', (e) => {
+  if (!tooltipTarget) return;
+  const related = e.relatedTarget;
+  if (related && tooltipTarget.contains(related)) return;
+  hideHoverTooltip();
+});
+
+document.addEventListener('mousedown', hideHoverTooltip);
+window.addEventListener('blur', hideHoverTooltip);
+elAccountList.addEventListener('scroll', hideHoverTooltip, { passive: true });
+
+// Keep open sidebar in sync when isolated tabs, accounts, or language change
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === 'session' && changes.isolatedTabs) {
+    refreshIsolatedTabs().then(render);
+  } else if (areaName === 'local' && changes[STORAGE_KEY]) {
+    accounts = Array.isArray(changes[STORAGE_KEY].newValue) ? changes[STORAGE_KEY].newValue : [];
+    render();
+  } else if (areaName === 'local' && changes[LANG_STORAGE_KEY]) {
+    const next = changes[LANG_STORAGE_KEY].newValue;
+    if (SUPPORTED_LANGS.includes(next) && next !== currentLang) {
+      currentLang = next;
+      applyTranslations();
+      render();
+    }
+  }
 });
 
 // Initialize
