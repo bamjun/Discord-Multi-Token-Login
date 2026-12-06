@@ -191,21 +191,18 @@
     // Fallback: Storage.prototype patches above still handle getItem/setItem/removeItem
   }
 
-  // Block cross-tab 'storage' events for isolated keys so switching accounts in
-  // another tab never logs out or mutates this isolated tab.
-  const origAddEventListener = EventTarget.prototype.addEventListener;
-  EventTarget.prototype.addEventListener = function (type, listener, options) {
-    if (this === window && type === 'storage' && typeof listener === 'function') {
-      const wrapped = function (event) {
-        if (!event || event.key === null || ISOLATED_KEYS.has(event.key)) {
-          return;
-        }
-        return listener.call(this, event);
-      };
-      return origAddEventListener.call(this, type, wrapped, options);
-    }
-    return origAddEventListener.call(this, type, listener, options);
-  };
+  // Block cross-tab 'storage' events for isolated keys using a capture listener
+  // registered at document_start (avoids monkey-patching EventTarget.prototype.addEventListener,
+  // which causes Chrome to attribute Discord's own 'unload' policy violations to this extension).
+  window.addEventListener(
+    'storage',
+    (event) => {
+      if (!event || event.key === null || ISOLATED_KEYS.has(event.key)) {
+        event.stopImmediatePropagation();
+      }
+    },
+    true
+  );
 
   Object.defineProperty(window, '__DTL_ISOLATED__', {
     value: true,
