@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Discord Multi-Token Login</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="header-left">
+        <div class="logo-dot" aria-hidden="true"></div>
+        <h1>Multi-Token</h1>
+        <span id="accountCount" class="count-pill">0</span>
+      </div>
+      <div class="header-actions">
+        <button id="btnExtract" class="icon-btn" title="현재 디스코드 탭에서 토큰 추출">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+        </button>
+        <button id="btnToggleBulk" class="icon-btn" title="여러 토큰 일괄 추가">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="8" y1="6" x2="21" y2="6"/>
+            <line x1="8" y1="12" x2="21" y2="12"/>
+            <line x1="8" y1="18" x2="21" y2="18"/>
+            <line x1="3" y1="6" x2="3.01" y2="6"/>
+            <line x1="3" y1="12" x2="3.01" y2="12"/>
+            <line x1="3" y1="18" x2="3.01" y2="18"/>
+          </svg>
+        </button>
+        <button id="btnToggleBackup" class="icon-btn" title="JSON 백업 / 복원">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+            <polyline points="17 21 17 13 7 13 7 21"/>
+            <polyline points="7 3 7 8 15 8"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Backup / Restore Drawer -->
+    <section id="backupPanel" class="drawer hidden">
+      <div class="drawer-title">JSON 백업 및 복원</div>
+      <div class="drawer-actions">
+        <button id="btnExportJson" class="btn btn-secondary btn-sm">JSON 내보내기</button>
+        <button id="btnImportJson" class="btn btn-secondary btn-sm">JSON 가져오기</button>
+        <input id="fileImportInput" type="file" accept="application/json,.json" class="hidden" />
+      </div>
+      <p class="drawer-hint">내보낸 JSON 파일에는 원본 토큰이 포함되므로 안전하게 보관하세요.</p>
+    </section>
+
+    <!-- Single Add Form -->
+    <section id="singleAddSection" class="add-card">
+      <div class="input-row">
+        <input id="inputLabel" type="text" class="input" placeholder="별명 (비워두면 유저명으로 자동 설정)" maxlength="40" />
+      </div>
+      <div class="input-row token-row">
+        <div class="token-input-wrap">
+          <input id="inputToken" type="password" class="input" placeholder="Discord 토큰 붙여넣기" autocomplete="off" spellcheck="false" />
+          <button id="btnToggleTokenVis" type="button" class="eye-btn" title="토큰 보기/숨기기">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
+        </div>
+        <button id="btnAddToken" class="btn btn-primary">추가</button>
+      </div>
+    </section>
+
+    <!-- Bulk Add Form -->
+    <section id="bulkAddSection" class="add-card hidden">
+      <div class="bulk-header">
+        <span>여러 토큰 일괄 추가 (한 줄에 하나씩)</span>
+        <button id="btnCloseBulk" class="text-btn">단건 입력</button>
+      </div>
+      <textarea id="inputBulkTokens" class="textarea" rows="4" placeholder="토큰1&#10;별명:토큰2&#10;토큰3" spellcheck="false"></textarea>
+      <div class="bulk-footer">
+        <span class="hint-text">형식: <code>토큰</code> / <code>별명:토큰</code> / <code>이메일:비번:토큰</code></span>
+        <button id="btnBulkAdd" class="btn btn-primary btn-sm">일괄 추가</button>
+      </div>
+    </section>
+
+    <!-- Search Bar -->
+    <div id="searchWrap" class="search-wrap hidden">
+      <input id="inputSearch" type="text" class="input search-input" placeholder="별명 또는 @유저명 검색..." />
+    </div>
+
+    <!-- Account List -->
+    <main id="accountList" class="account-list"></main>
+
+    <!-- Empty State -->
+    <div id="emptyState" class="empty-state hidden">
+      <p class="empty-title">저장된 토큰이 없습니다</p>
+      <p class="empty-sub">위에서 토큰을 추가하거나, 우측 상단의 다운로드 아이콘으로 현재 디스코드 탭의 토큰을 바로 추출해 보세요.</p>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <span>모든 토큰은 이 브라우저 로컬에만 저장됩니다.</span>
+    </footer>
+
+    <!-- Toast -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

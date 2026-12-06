@@ -1,0 +1,12 @@
+{
+  "auto-commit-on-stop": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./scripts/auto-commit-on-stop.sh",
+        "timeout": 15
+      }
+    ]
+  }
+}

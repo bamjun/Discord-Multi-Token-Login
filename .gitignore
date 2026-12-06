@@ -1,0 +1,31 @@
+# macOS / OS
+.DS_Store
+._*
+Thumbs.db
+
+# Token backups & sensitive files
+discord-tokens-backup*.json
+*token*.json
+*token*.txt
+*account*.json
+*account*.txt
+*.env
+.env*
+secrets/
+
+# Chrome extension packaging & signing keys
+*.pem
+*.crx
+*.zip
+dist/
+build/
+
+# Editors & IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs & dependencies
+*.log
+node_modules/

@@ -1,0 +1,361 @@
+/**
+ * Discord Multi-Token Login — Background Service Worker (Manifest V3)
+ */
+
+const DISCORD_ORIGIN = 'https://discord.com';
+const DISCORD_APP_URL = 'https://discord.com/app';
+const DISCORD_LANDING_URL = 'https://discord.com/robots.txt';
+const SESSION_TABS_KEY = 'isolatedTabs';
+
+async function getIsolatedTabsMap() {
+  const data = await chrome.storage.session.get(SESSION_TABS_KEY);
+  return data[SESSION_TABS_KEY] || {};
+}
+
+async function setIsolatedTabsMap(map) {
+  await chrome.storage.session.set({ [SESSION_TABS_KEY]: map });
+}
+
+async function registerIsolatedTab(tabId, accountId, label) {
+  const map = await getIsolatedTabsMap();
+  map[String(tabId)] = {
+    tabId,
+    accountId: accountId || null,
+    label: label || '',
+    openedAt: Date.now(),
+  };
+  await setIsolatedTabsMap(map);
+  try {
+    await chrome.action.setBadgeText({ tabId, text: 'ISO' });
+    await chrome.action.setBadgeBackgroundColor({ tabId, color: '#5865F2' });
+  } catch {
+    // Tab may have closed before badge was applied
+  }
+}
+
+async function unregisterIsolatedTab(tabId) {
+  const map = await getIsolatedTabsMap();
+  if (map[String(tabId)]) {
+    delete map[String(tabId)];
+    await setIsolatedTabsMap(map);
+  }
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  unregisterIsolatedTab(tabId);
+});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.url && !changeInfo.url.startsWith(DISCORD_ORIGIN)) {
+    unregisterIsolatedTab(tabId);
+    chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {});
+  }
+});
+
+/**
+ * Wait until a tab finishes loading (with timeout safety).
+ */
+function waitForTabComplete(tabId, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+
+    const cleanup = () => {
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.tabs.onRemoved.removeListener(onRemoved);
+      clearTimeout(timer);
+    };
+
+    const onUpdated = (updatedId, info) => {
+      if (updatedId === tabId && info.status === 'complete') {
+        settled = true;
+        cleanup();
+        resolve();
+      }
+    };
+
+    const onRemoved = (removedId) => {
+      if (removedId === tabId && !settled) {
+        settled = true;
+        cleanup();
+        reject(new Error('탭이 로드되기 전에 닫혔습니다.'));
+      }
+    };
+
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        reject(new Error('Discord 페이지 로드 시간이 초과되었습니다.'));
+      }
+    }, timeoutMs);
+
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.onRemoved.addListener(onRemoved);
+
+    // Check if it already finished before listener attached
+    chrome.tabs.get(tabId).then((tab) => {
+      if (!settled && tab.status === 'complete' && tab.url && tab.url.startsWith(DISCORD_ORIGIN)) {
+        settled = true;
+        cleanup();
+        resolve();
+      }
+    }).catch(() => {});
+  });
+}
+
+/**
+ * Open a brand new isolated tab logged in with the given token.
+ */
+async function openIsolatedTab({ token, accountId, label }) {
+  const tab = await chrome.tabs.create({ url: DISCORD_LANDING_URL, active: true });
+  await waitForTabComplete(tab.id);
+
+  await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    world: 'MAIN',
+    args: [token],
+    func: (tok) => {
+      // Clear any previous isolated keys in this tab's sessionStorage
+      const toRemove = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && (k.startsWith('__dtl_kv_') || k === '__dtl_iso_token__')) {
+          toRemove.push(k);
+        }
+      }
+      for (const k of toRemove) {
+        sessionStorage.removeItem(k);
+      }
+      sessionStorage.setItem('__dtl_iso_token__', tok);
+      sessionStorage.setItem('__dtl_kv_token', JSON.stringify(tok));
+      window.location.replace('https://discord.com/app');
+    },
+  });
+
+  await registerIsolatedTab(tab.id, accountId, label);
+  return { ok: true, tabId: tab.id };
+}
+
+/**
+ * Switch the currently active tab to the given token.
+ * - If the current tab is already an isolated Discord tab, it switches only that tab's isolated token.
+ * - If it's a normal Discord tab, it writes to real localStorage via iframe and reloads.
+ * - If it's not a Discord tab, it navigates the current tab to Discord and logs in.
+ */
+async function switchCurrentTab({ token, accountId, label }) {
+  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!activeTab || !activeTab.id) {
+    throw new Error('활성화된 탭을 찾을 수 없습니다.');
+  }
+
+  const isDiscord = activeTab.url && activeTab.url.startsWith(DISCORD_ORIGIN);
+
+  if (!isDiscord) {
+    await chrome.tabs.update(activeTab.id, { url: DISCORD_LANDING_URL });
+    await waitForTabComplete(activeTab.id);
+  }
+
+  const results = await chrome.scripting.executeScript({
+    target: { tabId: activeTab.id },
+    world: 'MAIN',
+    args: [token],
+    func: (tok) => {
+      const isIsolated = Boolean(sessionStorage.getItem('__dtl_iso_token__'));
+      if (isIsolated) {
+        // Update only this isolated tab's sessionStorage
+        const toRemove = [];
+        for (let i = 0; i < sessionStorage.length; i++) {
+          const k = sessionStorage.key(i);
+          if (k && k.startsWith('__dtl_kv_')) {
+            toRemove.push(k);
+          }
+        }
+        for (const k of toRemove) {
+          sessionStorage.removeItem(k);
+        }
+        sessionStorage.setItem('__dtl_iso_token__', tok);
+        sessionStorage.setItem('__dtl_kv_token', JSON.stringify(tok));
+        window.location.href = 'https://discord.com/app';
+        return { mode: 'isolated' };
+      }
+
+      // Normal tab: Discord deletes window.localStorage, so grab a clean reference via iframe
+      const iframe = document.createElement('iframe');
+      iframe.style.display = 'none';
+      (document.body || document.documentElement).appendChild(iframe);
+      try {
+        const ls = iframe.contentWindow.localStorage;
+        ls.setItem('token', JSON.stringify(tok));
+      } finally {
+        iframe.remove();
+      }
+      window.location.href = 'https://discord.com/app';
+      return { mode: 'normal' };
+    },
+  });
+
+  const mode = results?.[0]?.result?.mode || 'normal';
+  if (mode === 'isolated') {
+    await registerIsolatedTab(activeTab.id, accountId, label);
+  }
+  return { ok: true, tabId: activeTab.id, mode };
+}
+
+/**
+ * Extract the token from the currently active Discord tab.
+ */
+async function extractCurrentToken() {
+  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!activeTab || !activeTab.id || !activeTab.url || !activeTab.url.startsWith(DISCORD_ORIGIN)) {
+    throw new Error('현재 탭이 discord.com이 아닙니다. 디스코드 탭에서 실행해 주세요.');
+  }
+
+  const results = await chrome.scripting.executeScript({
+    target: { tabId: activeTab.id },
+    world: 'MAIN',
+    func: () => {
+      const isoToken = sessionStorage.getItem('__dtl_iso_token__');
+      if (isoToken) {
+        return { token: isoToken, isIsolated: true };
+      }
+
+      const iframe = document.createElement('iframe');
+      iframe.style.display = 'none';
+      (document.body || document.documentElement).appendChild(iframe);
+      let raw = null;
+      try {
+        raw = iframe.contentWindow.localStorage.getItem('token');
+      } finally {
+        iframe.remove();
+      }
+
+      if (!raw) {
+        return { token: null, isIsolated: false };
+      }
+
+      let cleaned = raw;
+      try {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed === 'string') cleaned = parsed;
+      } catch {
+        cleaned = raw.replace(/^"|"$/g, '');
+      }
+      return { token: cleaned, isIsolated: false };
+    },
+  });
+
+  const extracted = results?.[0]?.result;
+  if (!extracted || !extracted.token) {
+    throw new Error('현재 디스코드 탭에서 로그인된 토큰을 찾을 수 없습니다.');
+  }
+  return { ok: true, token: extracted.token, isIsolated: extracted.isIsolated };
+}
+
+/**
+ * Fetch Discord user profile using the token.
+ */
+async function fetchProfile(token) {
+  const cleaned = (token || '').trim().replace(/^"|"$/g, '');
+  if (!cleaned) {
+    return { ok: false, status: 0, error: '토큰이 비어 있습니다.' };
+  }
+
+  const resp = await fetch('https://discord.com/api/v9/users/@me', {
+    method: 'GET',
+    headers: {
+      Authorization: cleaned,
+    },
+  });
+
+  if (!resp.ok) {
+    return {
+      ok: false,
+      status: resp.status,
+      error: resp.status === 401 ? '유효하지 않거나 만료된 토큰입니다.' : `API 오류 (${resp.status})`,
+    };
+  }
+
+  const user = await resp.json();
+  let avatarUrl;
+  if (user.avatar) {
+    const ext = user.avatar.startsWith('a_') ? 'gif' : 'png';
+    avatarUrl = `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${ext}?size=64`;
+  } else {
+    let idx = 0;
+    try {
+      idx = user.discriminator && user.discriminator !== '0'
+        ? Number(user.discriminator) % 5
+        : Number((BigInt(user.id) >> 22n) % 6n);
+    } catch {
+      idx = 0;
+    }
+    avatarUrl = `https://cdn.discordapp.com/embed/avatars/${idx}.png`;
+  }
+
+  const handle = user.discriminator && user.discriminator !== '0'
+    ? `${user.username}#${user.discriminator}`
+    : `@${user.username}`;
+
+  return {
+    ok: true,
+    status: resp.status,
+    profile: {
+      id: user.id,
+      username: user.username,
+      globalName: user.global_name || user.username,
+      handle,
+      avatarUrl,
+    },
+  };
+}
+
+/**
+ * Return active isolated tabs after pruning any tabs that no longer exist.
+ */
+async function getActiveIsolatedTabs() {
+  const map = await getIsolatedTabsMap();
+  const existingTabs = await chrome.tabs.query({ url: `${DISCORD_ORIGIN}/*` });
+  const existingIds = new Set(existingTabs.map((t) => String(t.id)));
+
+  let changed = false;
+  for (const key of Object.keys(map)) {
+    if (!existingIds.has(key)) {
+      delete map[key];
+      changed = true;
+    }
+  }
+  if (changed) {
+    await setIsolatedTabsMap(map);
+  }
+  return { ok: true, tabs: Object.values(map) };
+}
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  (async () => {
+    switch (message?.type) {
+      case 'SWITCH_CURRENT_TAB':
+        return await switchCurrentTab(message.payload);
+      case 'OPEN_ISOLATED_TAB':
+        return await openIsolatedTab(message.payload);
+      case 'EXTRACT_CURRENT_TOKEN':
+        return await extractCurrentToken();
+      case 'FETCH_PROFILE':
+        return await fetchProfile(message.payload?.token);
+      case 'GET_ISOLATED_TABS':
+        return await getActiveIsolatedTabs();
+      case 'FOCUS_TAB': {
+        const tab = await chrome.tabs.update(message.payload.tabId, { active: true });
+        if (tab?.windowId) {
+          await chrome.windows.update(tab.windowId, { focused: true });
+        }
+        return { ok: true };
+      }
+      default:
+        return { ok: false, error: '알 수 없는 요청입니다.' };
+    }
+  })()
+    .then((res) => sendResponse(res))
+    .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
+
+  return true; // Keep message channel open for async response
+});
