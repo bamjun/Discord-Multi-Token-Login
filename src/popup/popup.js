@@ -32,9 +32,11 @@ const elBtnCloseBulk = document.getElementById('btnCloseBulk');
 
 const elBtnExtract = document.getElementById('btnExtract');
 const elBtnToggleBackup = document.getElementById('btnToggleBackup');
-const elBtnExportJson = document.getElementById('btnExportJson');
-const elBtnImportJson = document.getElementById('btnImportJson');
-const elFileImportInput = document.getElementById('fileImportInput');
+const elBtnRefreshBackupJson = document.getElementById('btnRefreshBackupJson');
+const elInputBackupJson = document.getElementById('inputBackupJson');
+const elBtnCopyBackupJson = document.getElementById('btnCopyBackupJson');
+const elBtnPasteBackupJson = document.getElementById('btnPasteBackupJson');
+const elBtnRestoreJson = document.getElementById('btnRestoreJson');
 const elToast = document.getElementById('toast');
 
 function showToast(message, type = 'info', durationMs = 2600) {
@@ -442,17 +444,7 @@ elBtnExtract.addEventListener('click', async () => {
   await addSingleAccount(res.token, '');
 });
 
-elBtnToggleBackup.addEventListener('click', () => {
-  const isHidden = elBackupPanel.classList.contains('hidden');
-  elBackupPanel.classList.toggle('hidden', !isHidden);
-  elBtnToggleBackup.classList.toggle('active', isHidden);
-});
-
-elBtnExportJson.addEventListener('click', () => {
-  if (accounts.length === 0) {
-    showToast('내보낼 토큰이 없습니다.', 'error');
-    return;
-  }
+function buildBackupJsonText() {
   const payload = {
     exportedAt: new Date().toISOString(),
     version: 1,
@@ -462,28 +454,72 @@ elBtnExportJson.addEventListener('click', () => {
       profile: profile || null,
     })),
   };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  const dateStr = new Date().toISOString().slice(0, 10);
-  a.href = url;
-  a.download = `discord-tokens-backup-${dateStr}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-  showToast(`${accounts.length}개 계정을 JSON으로 내보냈습니다.`, 'success');
+  return JSON.stringify(payload, null, 2);
+}
+
+function populateBackupTextarea() {
+  elInputBackupJson.value = accounts.length > 0 ? buildBackupJsonText() : '';
+}
+
+elBtnToggleBackup.addEventListener('click', () => {
+  const isHidden = elBackupPanel.classList.contains('hidden');
+  elBackupPanel.classList.toggle('hidden', !isHidden);
+  elBtnToggleBackup.classList.toggle('active', isHidden);
+  if (isHidden) {
+    populateBackupTextarea();
+  }
 });
 
-elBtnImportJson.addEventListener('click', () => {
-  elFileImportInput.value = '';
-  elFileImportInput.click();
+elBtnRefreshBackupJson.addEventListener('click', () => {
+  if (accounts.length === 0) {
+    elInputBackupJson.value = '';
+    showToast('표시할 저장 계정이 없습니다.', 'info');
+    return;
+  }
+  populateBackupTextarea();
+  showToast(`현재 ${accounts.length}개 계정의 JSON을 표시했습니다.`, 'info');
 });
 
-elFileImportInput.addEventListener('change', async (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-
+elBtnCopyBackupJson.addEventListener('click', async () => {
+  const text = elInputBackupJson.value.trim() || (accounts.length > 0 ? buildBackupJsonText() : '');
+  if (!text) {
+    showToast('복사할 JSON 내용이 없습니다.', 'error');
+    return;
+  }
+  elInputBackupJson.value = text;
   try {
-    const text = await file.text();
+    await navigator.clipboard.writeText(text);
+    showToast('JSON을 클립보드에 복사했습니다.', 'success');
+  } catch {
+    elInputBackupJson.select();
+    showToast('자동 복사에 실패했습니다. 선택된 텍스트를 직접 복사해 주세요.', 'error');
+  }
+});
+
+elBtnPasteBackupJson.addEventListener('click', async () => {
+  try {
+    const clipText = await navigator.clipboard.readText();
+    if (!clipText.trim()) {
+      showToast('클립보드가 비어 있습니다.', 'error');
+      return;
+    }
+    elInputBackupJson.value = clipText;
+    showToast('클립보드 내용을 붙여넣었습니다. [JSON 복원]을 눌러 적용하세요.', 'info');
+  } catch {
+    elInputBackupJson.focus();
+    showToast('입력창에 직접 붙여넣기(Ctrl+V / Cmd+V) 해 주세요.', 'info');
+  }
+});
+
+elBtnRestoreJson.addEventListener('click', async () => {
+  const text = elInputBackupJson.value.trim();
+  if (!text) {
+    showToast('복원할 JSON 텍스트를 입력하거나 붙여넣어 주세요.', 'error');
+    return;
+  }
+
+  elBtnRestoreJson.disabled = true;
+  try {
     const parsed = JSON.parse(text);
     const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.accounts) ? parsed.accounts : null;
     if (!list) {
@@ -520,9 +556,12 @@ elFileImportInput.addEventListener('change', async (e) => {
       await Promise.all(toRefresh.map((acc) => fetchAndAttachProfile(acc)));
       render();
     }
-    showToast(`가져오기 완료: ${added}개 추가${skipped > 0 ? `, ${skipped}개 중복` : ''}`, 'success');
+    populateBackupTextarea();
+    showToast(`복원 완료: ${added}개 추가${skipped > 0 ? `, ${skipped}개 중복` : ''}`, 'success');
   } catch (err) {
-    showToast(err?.message || 'JSON 파일을 읽지 못했습니다.', 'error');
+    showToast(err?.message || 'JSON 형식을 해석할 수 없습니다.', 'error');
+  } finally {
+    elBtnRestoreJson.disabled = false;
   }
 });
 

@@ -44,13 +44,17 @@
 
     <!-- Backup / Restore Drawer -->
     <section id="backupPanel" class="drawer hidden">
-      <div class="drawer-title">JSON 백업 및 복원</div>
-      <div class="drawer-actions">
-        <button id="btnExportJson" class="btn btn-secondary btn-sm">JSON 내보내기</button>
-        <button id="btnImportJson" class="btn btn-secondary btn-sm">JSON 가져오기</button>
-        <input id="fileImportInput" type="file" accept="application/json,.json" class="hidden" />
+      <div class="drawer-header">
+        <span class="drawer-title">JSON 백업 및 복원</span>
+        <button id="btnRefreshBackupJson" type="button" class="text-btn">현재 목록 표시</button>
       </div>
-      <p class="drawer-hint">내보낸 JSON 파일에는 원본 토큰이 포함되므로 안전하게 보관하세요.</p>
+      <textarea id="inputBackupJson" class="textarea backup-textarea" rows="5" placeholder="여기에 JSON이 표시됩니다. 복원할 JSON을 붙여넣은 뒤 [복원]을 누르세요." spellcheck="false"></textarea>
+      <div class="drawer-actions">
+        <button id="btnCopyBackupJson" class="btn btn-secondary btn-sm">클립보드 복사</button>
+        <button id="btnPasteBackupJson" class="btn btn-secondary btn-sm">붙여넣기</button>
+        <button id="btnRestoreJson" class="btn btn-primary btn-sm">JSON 복원</button>
+      </div>
+      <p class="drawer-hint">JSON 텍스트에는 원본 토큰이 포함되므로 안전하게 보관하세요.</p>
     </section>
 
     <!-- Single Add Form -->

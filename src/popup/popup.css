@@ -129,17 +129,35 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
 .drawer-title {
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
-  margin-bottom: 8px;
+}
+
+.backup-textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.35;
+  resize: vertical;
+  margin-bottom: 7px;
 }
 
 .drawer-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: 6px;
+}
+
+.drawer-actions .btn {
+  flex: 1;
 }
 
 .drawer-hint {
