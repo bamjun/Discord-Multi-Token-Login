@@ -83,10 +83,13 @@
     if (typeof origFetch === 'function') {
       window.fetch = function (input, init) {
         try {
-          const headers = init && init.headers;
+          const headers = (init && init.headers) || (input instanceof Request ? input.headers : null);
           let auth = null;
           if (headers instanceof Headers) {
             auth = headers.get('authorization') || headers.get('Authorization');
+          } else if (Array.isArray(headers)) {
+            const pair = headers.find(([k]) => typeof k === 'string' && k.toLowerCase() === 'authorization');
+            auth = pair ? pair[1] : null;
           } else if (headers && typeof headers === 'object') {
             auth = headers.Authorization || headers.authorization;
           }
