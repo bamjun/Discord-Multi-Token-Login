@@ -283,33 +283,110 @@ async function extractCurrentToken() {
     target: { tabId: activeTab.id },
     world: 'MAIN',
     func: () => {
-      const isoToken = sessionStorage.getItem('__dtl_iso_token__');
+      const clean = (val) => {
+        if (!val || typeof val !== 'string') return null;
+        let s = val.trim();
+        try {
+          const parsed = JSON.parse(s);
+          if (typeof parsed === 'string') s = parsed.trim();
+        } catch {
+          s = s.replace(/^["']|["']$/g, '').trim();
+        }
+        return s.split('.').length >= 3 ? s : null;
+      };
+
+      // 1. Isolated tab sessionStorage
+      const isoToken = clean(sessionStorage.getItem('__dtl_iso_token__'));
       if (isoToken) {
         return { token: isoToken, isIsolated: true };
       }
 
+      // 2. Discord in-memory Webpack TokenManager (works even when Discord clears localStorage.token)
+      if (Array.isArray(window.webpackChunkdiscord_app)) {
+        try {
+          let memToken = null;
+          window.webpackChunkdiscord_app.push([
+            [Symbol()],
+            {},
+            (req) => {
+              if (!req || !req.c) return;
+              for (const mod of Object.values(req.c)) {
+                const exp = mod && mod.exports;
+                if (!exp) continue;
+                const candidates = [exp, exp.default, exp.Z, exp.ZP];
+                for (const obj of candidates) {
+                  if (obj && typeof obj.getToken === 'function') {
+                    try {
+                      const t = clean(obj.getToken());
+                      if (t) {
+                        memToken = t;
+                        return;
+                      }
+                    } catch {
+                      // ignore non-token getToken implementations
+                    }
+                  }
+                }
+              }
+            },
+          ]);
+          window.webpackChunkdiscord_app.pop();
+          if (memToken) {
+            return { token: memToken, isIsolated: false };
+          }
+        } catch {
+          // fall through to localStorage fallback
+        }
+      }
+
+      // 3 & 4. iframe localStorage fallback ('token' and 'tokens' map)
       const iframe = document.createElement('iframe');
       iframe.style.display = 'none';
       (document.body || document.documentElement).appendChild(iframe);
-      let raw = null;
+      let rawToken = null;
+      let rawTokens = null;
+      let rawUserId = null;
       try {
-        raw = iframe.contentWindow.localStorage.getItem('token');
+        const ls = iframe.contentWindow.localStorage;
+        rawToken = ls.getItem('token');
+        rawTokens = ls.getItem('tokens');
+        rawUserId = ls.getItem('user_id_cache');
       } finally {
         iframe.remove();
       }
 
-      if (!raw) {
-        return { token: null, isIsolated: false };
+      const direct = clean(rawToken);
+      if (direct) {
+        return { token: direct, isIsolated: false };
       }
 
-      let cleaned = raw;
-      try {
-        const parsed = JSON.parse(raw);
-        if (typeof parsed === 'string') cleaned = parsed;
-      } catch {
-        cleaned = raw.replace(/^"|"$/g, '');
+      if (rawTokens) {
+        try {
+          const map = JSON.parse(rawTokens);
+          if (map && typeof map === 'object') {
+            let uid = null;
+            if (rawUserId) {
+              try {
+                uid = JSON.parse(rawUserId);
+              } catch {
+                uid = rawUserId.replace(/^["']|["']$/g, '');
+              }
+            }
+            if (uid && map[uid]) {
+              const matched = clean(map[uid]);
+              if (matched) return { token: matched, isIsolated: false };
+            }
+            for (const val of Object.values(map)) {
+              const fallback = clean(val);
+              if (fallback) return { token: fallback, isIsolated: false };
+            }
+          }
+        } catch {
+          // ignore malformed tokens JSON
+        }
       }
-      return { token: cleaned, isIsolated: false };
+
+      return { token: null, isIsolated: false };
     },
   });
 
