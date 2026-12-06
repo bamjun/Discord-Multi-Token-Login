@@ -10,6 +10,8 @@ const { DEFAULT_LANG, SUPPORTED_LANGS, t } = window.DTL_I18N;
 let currentLang = DEFAULT_LANG;
 let accounts = [];
 let isolatedTabs = [];
+let selectedIds = new Set();
+let lastSelectedId = null;
 let searchQuery = '';
 let toastTimer = null;
 
@@ -19,6 +21,10 @@ const elAccountList = document.getElementById('accountList');
 const elEmptyState = document.getElementById('emptyState');
 const elSearchWrap = document.getElementById('searchWrap');
 const elInputSearch = document.getElementById('inputSearch');
+const elSelectionBar = document.getElementById('selectionBar');
+const elChkSelectAll = document.getElementById('chkSelectAll');
+const elBtnClearSelection = document.getElementById('btnClearSelection');
+const elBtnOpenSelected = document.getElementById('btnOpenSelected');
 const elLangSelect = document.getElementById('langSelect');
 
 const elSingleAddSection = document.getElementById('singleAddSection');
@@ -157,19 +163,49 @@ async function fetchAndAttachProfile(account) {
   return res;
 }
 
+function getFilteredAccounts() {
+  const q = searchQuery.trim().toLowerCase();
+  if (!q) return accounts;
+  return accounts.filter((a) => {
+    const label = (a.label || '').toLowerCase();
+    const handle = (a.profile?.handle || '').toLowerCase();
+    const globalName = (a.profile?.globalName || '').toLowerCase();
+    return label.includes(q) || handle.includes(q) || globalName.includes(q);
+  });
+}
+
+function pruneSelection() {
+  const validIds = new Set(accounts.map((a) => a.id));
+  for (const id of selectedIds) {
+    if (!validIds.has(id)) selectedIds.delete(id);
+  }
+  if (lastSelectedId && !validIds.has(lastSelectedId)) {
+    lastSelectedId = null;
+  }
+}
+
+function updateSelectionBar(filtered) {
+  elSelectionBar.classList.toggle('hidden', accounts.length === 0);
+  if (accounts.length === 0) return;
+
+  const visibleSelectedCount = filtered.filter((a) => selectedIds.has(a.id)).length;
+  elChkSelectAll.checked = filtered.length > 0 && visibleSelectedCount === filtered.length;
+  elChkSelectAll.indeterminate = visibleSelectedCount > 0 && visibleSelectedCount < filtered.length;
+
+  const totalSelected = selectedIds.size;
+  elBtnClearSelection.classList.toggle('hidden', totalSelected === 0);
+  elBtnOpenSelected.disabled = totalSelected === 0;
+  elBtnOpenSelected.textContent =
+    totalSelected > 0 ? tr('openSelectedBtn', { count: totalSelected }) : tr('openSelectedBtnIdle');
+}
+
 function render() {
+  pruneSelection();
   elAccountCount.textContent = String(accounts.length);
   elSearchWrap.classList.toggle('hidden', accounts.length < 3);
 
-  const q = searchQuery.trim().toLowerCase();
-  const filtered = q
-    ? accounts.filter((a) => {
-        const label = (a.label || '').toLowerCase();
-        const handle = (a.profile?.handle || '').toLowerCase();
-        const globalName = (a.profile?.globalName || '').toLowerCase();
-        return label.includes(q) || handle.includes(q) || globalName.includes(q);
-      })
-    : accounts;
+  const filtered = getFilteredAccounts();
+  updateSelectionBar(filtered);
 
   elAccountList.innerHTML = '';
 
@@ -188,8 +224,9 @@ function render() {
   }
 
   for (const acc of filtered) {
+    const isSelected = selectedIds.has(acc.id);
     const card = document.createElement('div');
-    card.className = 'account-card';
+    card.className = `account-card${isSelected ? ' selected' : ''}`;
 
     const isoTab = getIsolatedTabForAccount(acc.id);
     const displayLabel = acc.label || acc.profile?.globalName || tr('unnamed');
@@ -207,6 +244,7 @@ function render() {
 
     card.innerHTML = `
       <div class="card-top">
+        <input type="checkbox" class="checkbox card-checkbox" data-action="toggle-select" ${isSelected ? 'checked' : ''} aria-label="${escapeHtml(tr('selectCardAria'))}" />
         <div class="avatar-wrap">
           ${
             acc.profile?.avatarUrl
@@ -269,6 +307,31 @@ function render() {
       const btn = e.target.closest('[data-action]');
       if (!btn) return;
       const action = btn.dataset.action;
+
+      if (action === 'toggle-select') {
+        const checked = btn.checked;
+        if (e.shiftKey && lastSelectedId) {
+          const startIdx = filtered.findIndex((item) => item.id === lastSelectedId);
+          const endIdx = filtered.findIndex((item) => item.id === acc.id);
+          if (startIdx !== -1 && endIdx !== -1) {
+            const [from, to] = startIdx < endIdx ? [startIdx, endIdx] : [endIdx, startIdx];
+            for (let idx = from; idx <= to; idx++) {
+              if (checked) {
+                selectedIds.add(filtered[idx].id);
+              } else {
+                selectedIds.delete(filtered[idx].id);
+              }
+            }
+          }
+        } else if (checked) {
+          selectedIds.add(acc.id);
+        } else {
+          selectedIds.delete(acc.id);
+        }
+        lastSelectedId = acc.id;
+        render();
+        return;
+      }
 
       if (action === 'switch') {
         btn.disabled = true;
@@ -639,6 +702,65 @@ elBtnRestoreJson.addEventListener('click', async () => {
 elInputSearch.addEventListener('input', (e) => {
   searchQuery = e.target.value;
   render();
+});
+
+elChkSelectAll.addEventListener('change', () => {
+  const filtered = getFilteredAccounts();
+  if (elChkSelectAll.checked) {
+    for (const acc of filtered) {
+      selectedIds.add(acc.id);
+    }
+  } else {
+    for (const acc of filtered) {
+      selectedIds.delete(acc.id);
+    }
+  }
+  render();
+});
+
+elBtnClearSelection.addEventListener('click', () => {
+  selectedIds.clear();
+  lastSelectedId = null;
+  render();
+});
+
+elBtnOpenSelected.addEventListener('click', async () => {
+  const selectedAccounts = accounts.filter((a) => selectedIds.has(a.id));
+  if (selectedAccounts.length === 0) return;
+
+  if (selectedAccounts.length > 10) {
+    const ok = window.confirm(tr('confirmBatchOpen', { count: selectedAccounts.length }));
+    if (!ok) return;
+  }
+
+  hideHoverTooltip();
+  elBtnOpenSelected.disabled = true;
+  elChkSelectAll.disabled = true;
+  showToast(tr('toastBatchOpening', { count: selectedAccounts.length }), 'info', 4000);
+
+  const items = selectedAccounts.map((acc) => ({
+    token: acc.token,
+    accountId: acc.id,
+    label: acc.label || acc.profile?.globalName || tr('unnamed'),
+  }));
+
+  const res = await sendBg('OPEN_ISOLATED_TABS_BATCH', { items });
+  elChkSelectAll.disabled = false;
+
+  if (res.ok) {
+    selectedIds.clear();
+    lastSelectedId = null;
+    await refreshIsolatedTabs();
+    render();
+    if (res.failed > 0) {
+      showToast(tr('toastBatchOpenedPartial', { opened: res.opened, failed: res.failed }), 'info', 3200);
+    } else {
+      showToast(tr('toastBatchOpened', { opened: res.opened }), 'success');
+    }
+  } else {
+    render();
+    showToast(formatBgError(res, 'toastBatchFail'), 'error');
+  }
 });
 
 // 1-second hover tooltip for all buttons with [data-tooltip]

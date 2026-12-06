@@ -120,8 +120,8 @@ function waitForTabComplete(tabId, timeoutMs = 15000) {
 /**
  * Open a brand new isolated tab logged in with the given token.
  */
-async function openIsolatedTab({ token, accountId, label }) {
-  const tab = await chrome.tabs.create({ url: DISCORD_LANDING_URL, active: true });
+async function openIsolatedTab({ token, accountId, label, active = true, skipRegister = false }) {
+  const tab = await chrome.tabs.create({ url: DISCORD_LANDING_URL, active });
   await waitForTabComplete(tab.id);
 
   await chrome.scripting.executeScript({
@@ -146,8 +146,64 @@ async function openIsolatedTab({ token, accountId, label }) {
     },
   });
 
-  await registerIsolatedTab(tab.id, accountId, label);
-  return { ok: true, tabId: tab.id };
+  if (!skipRegister) {
+    await registerIsolatedTab(tab.id, accountId, label);
+  }
+  return { ok: true, tabId: tab.id, accountId: accountId || null, label: label || '' };
+}
+
+/**
+ * Open multiple isolated tabs in controlled batches so Chrome stays responsive
+ * and sessionStorage registration never races.
+ */
+async function openIsolatedTabsBatch({ items }) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { ok: false, errorCode: 'errEmptySelection', error: 'No accounts selected.' };
+  }
+
+  const BATCH_SIZE = 4;
+  let opened = 0;
+  let failed = 0;
+
+  for (let i = 0; i < items.length; i += BATCH_SIZE) {
+    const chunk = items.slice(i, i + BATCH_SIZE);
+    const settled = await Promise.allSettled(
+      chunk.map((item, idx) =>
+        openIsolatedTab({
+          token: item.token,
+          accountId: item.accountId,
+          label: item.label,
+          active: i === 0 && idx === 0,
+          skipRegister: true,
+        })
+      )
+    );
+
+    const map = await getIsolatedTabsMap();
+    let changed = false;
+    for (const res of settled) {
+      if (res.status === 'fulfilled' && res.value?.ok) {
+        opened++;
+        const { tabId, accountId, label } = res.value;
+        map[String(tabId)] = {
+          tabId,
+          accountId,
+          label,
+          openedAt: Date.now(),
+        };
+        changed = true;
+        chrome.action.setBadgeText({ tabId, text: 'ISO' }).catch(() => {});
+        chrome.action.setBadgeBackgroundColor({ tabId, color: '#5865F2' }).catch(() => {});
+      } else {
+        failed++;
+      }
+    }
+    if (changed) {
+      await setIsolatedTabsMap(map);
+    }
+  }
+
+  return { ok: opened > 0, opened, failed };
 }
 
 /**
@@ -358,6 +414,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         return await switchCurrentTab(message.payload);
       case 'OPEN_ISOLATED_TAB':
         return await openIsolatedTab(message.payload);
+      case 'OPEN_ISOLATED_TABS_BATCH':
+        return await openIsolatedTabsBatch(message.payload);
       case 'EXTRACT_CURRENT_TOKEN':
         return await extractCurrentToken();
       case 'FETCH_PROFILE':
