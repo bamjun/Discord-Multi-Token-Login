@@ -6,6 +6,80 @@ const DISCORD_ORIGIN = 'https://discord.com';
 const DISCORD_APP_URL = 'https://discord.com/app';
 const DISCORD_LANDING_URL = 'https://discord.com/robots.txt';
 const SESSION_TABS_KEY = 'isolatedTabs';
+const SESSION_CAPTURED_KEY = 'capturedTabTokens';
+
+const capturedTokensMem = new Map();
+
+function looksLikeDiscordToken(val) {
+  if (typeof val !== 'string') return false;
+  const s = val.trim();
+  return s.length >= 40 && !s.includes(' ') && s.split('.').length >= 3;
+}
+
+async function saveCapturedTabToken(tabId, token) {
+  const key = String(tabId);
+  if (capturedTokensMem.get(key) === token) return;
+  capturedTokensMem.set(key, token);
+  try {
+    const data = await chrome.storage.session.get(SESSION_CAPTURED_KEY);
+    const map = data[SESSION_CAPTURED_KEY] || {};
+    map[key] = token;
+    await chrome.storage.session.set({ [SESSION_CAPTURED_KEY]: map });
+  } catch {
+    // ignore session storage errors
+  }
+}
+
+async function getCapturedTabToken(tabId) {
+  const key = String(tabId);
+  if (capturedTokensMem.has(key)) {
+    return capturedTokensMem.get(key);
+  }
+  try {
+    const data = await chrome.storage.session.get(SESSION_CAPTURED_KEY);
+    const map = data[SESSION_CAPTURED_KEY] || {};
+    if (map[key]) {
+      capturedTokensMem.set(key, map[key]);
+      return map[key];
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+async function clearCapturedTabToken(tabId) {
+  const key = String(tabId);
+  capturedTokensMem.delete(key);
+  try {
+    const data = await chrome.storage.session.get(SESSION_CAPTURED_KEY);
+    const map = data[SESSION_CAPTURED_KEY] || {};
+    if (map[key]) {
+      delete map[key];
+      await chrome.storage.session.set({ [SESSION_CAPTURED_KEY]: map });
+    }
+  } catch {
+    // ignore
+  }
+}
+
+// Passively observe Discord API Authorization headers at the browser network layer.
+// Works even when Discord clears localStorage.token or obfuscates Webpack modules.
+if (chrome.webRequest?.onBeforeSendHeaders) {
+  chrome.webRequest.onBeforeSendHeaders.addListener(
+    (details) => {
+      if (details.tabId < 0 || !Array.isArray(details.requestHeaders)) return;
+      const auth = details.requestHeaders.find(
+        (h) => h && typeof h.name === 'string' && h.name.toLowerCase() === 'authorization'
+      );
+      if (auth && looksLikeDiscordToken(auth.value)) {
+        saveCapturedTabToken(details.tabId, auth.value.trim());
+      }
+    },
+    { urls: ['https://discord.com/api/*'] },
+    ['requestHeaders', 'extraHeaders']
+  );
+}
 
 function enableSidePanelOnActionClick() {
   if (chrome.sidePanel?.setPanelBehavior) {
@@ -53,11 +127,13 @@ async function unregisterIsolatedTab(tabId) {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   unregisterIsolatedTab(tabId);
+  clearCapturedTabToken(tabId);
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.url && !changeInfo.url.startsWith(DISCORD_ORIGIN)) {
     unregisterIsolatedTab(tabId);
+    clearCapturedTabToken(tabId);
     chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {});
   }
 });
@@ -222,6 +298,7 @@ async function switchCurrentTab({ token, accountId, label }) {
 
   const isoMap = await getIsolatedTabsMap();
   const wasIsolated = Boolean(isoMap[String(activeTab.id)]);
+  await clearCapturedTabToken(activeTab.id);
 
   // Navigate to a lightweight same-origin page first so running Discord JS is
   // completely unloaded and cannot overwrite localStorage.token on pagehide/unload.
@@ -420,12 +497,20 @@ async function extractCurrentToken() {
   });
 
   const extracted = results?.[0]?.result;
-  if (!extracted || !extracted.token) {
-    const err = new Error('No logged-in token found in active Discord tab.');
-    err.code = 'errNoTokenFound';
-    throw err;
+  if (extracted && extracted.token) {
+    return { ok: true, token: extracted.token, isIsolated: extracted.isIsolated };
   }
-  return { ok: true, token: extracted.token, isIsolated: extracted.isIsolated };
+
+  // 5. Fallback: network-level Authorization header observed via chrome.webRequest
+  const webReqToken = await getCapturedTabToken(activeTab.id);
+  if (webReqToken) {
+    const isoMap = await getIsolatedTabsMap();
+    return { ok: true, token: webReqToken, isIsolated: Boolean(isoMap[String(activeTab.id)]) };
+  }
+
+  const err = new Error('No logged-in token found in active Discord tab.');
+  err.code = 'errNoTokenFound';
+  throw err;
 }
 
 /**
