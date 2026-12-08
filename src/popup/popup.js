@@ -512,6 +512,73 @@ elBtnCloseBulk.addEventListener('click', () => {
   elBtnToggleBulk.classList.remove('active');
 });
 
+function looksLikeToken(val) {
+  if (typeof val !== 'string') return false;
+  const s = val.trim();
+  return s.length >= 30 && !s.includes(' ') && !s.includes('@') && s.split('.').length >= 3;
+}
+
+function parseTokenLine(line) {
+  const trimmed = String(line || '').trim();
+  if (!trimmed) return null;
+
+  if (trimmed.includes(':')) {
+    const parts = trimmed.split(':');
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const candidate = cleanToken(parts[i]);
+      if (looksLikeToken(candidate)) {
+        return {
+          label: i > 0 ? parts[0].trim() : '',
+          token: candidate,
+        };
+      }
+    }
+  }
+
+  const single = cleanToken(trimmed);
+  if (!single) return null;
+  return { label: '', token: single };
+}
+
+function parseRestoreInput(text) {
+  const trimmed = String(text || '').trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    const parsed = JSON.parse(trimmed);
+    const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.accounts) ? parsed.accounts : null;
+    if (!list) {
+      throw new Error(tr('toastRestoreInvalid'));
+    }
+    return list;
+  }
+
+  const lines = trimmed
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const items = [];
+  for (const line of lines) {
+    const entry = parseTokenLine(line);
+    if (entry && looksLikeToken(entry.token)) {
+      items.push(entry);
+    }
+  }
+
+  if (items.length === 0) {
+    throw new Error(tr('toastRestoreInvalid'));
+  }
+  return items;
+}
+
+async function fetchProfilesInChunks(list, chunkSize = 5) {
+  for (let i = 0; i < list.length; i += chunkSize) {
+    const chunk = list.slice(i, i + chunkSize);
+    await Promise.all(chunk.map((acc) => fetchAndAttachProfile(acc, { save: false })));
+    await saveAccounts();
+    render();
+  }
+}
+
 elBtnBulkAdd.addEventListener('click', async () => {
   const lines = elInputBulkTokens.value
     .split(/\r?\n/)
@@ -529,19 +596,9 @@ elBtnBulkAdd.addEventListener('click', async () => {
   const newAccounts = [];
 
   for (const line of lines) {
-    let label = '';
-    let token = line;
-    const lastColonIdx = line.lastIndexOf(':');
-    // Support both "label:token" and "email:password:token" formats
-    if (lastColonIdx > 0) {
-      const candidate = cleanToken(line.slice(lastColonIdx + 1));
-      if (candidate.split('.').length >= 3) {
-        token = candidate;
-        const firstColonIdx = line.indexOf(':');
-        label = line.slice(0, firstColonIdx).trim();
-      }
-    }
-    token = cleanToken(token);
+    const parsedLine = parseTokenLine(line);
+    const token = parsedLine?.token || '';
+    const label = parsedLine?.label || '';
     if (!token || accounts.some((a) => a.token === token)) {
       skipped++;
       continue;
@@ -566,9 +623,7 @@ elBtnBulkAdd.addEventListener('click', async () => {
 
   if (newAccounts.length > 0) {
     showToast(tr('toastBulkFetching', { count: added }), 'info');
-    await Promise.all(newAccounts.map((acc) => fetchAndAttachProfile(acc, { save: false })));
-    await saveAccounts();
-    render();
+    await fetchProfilesInChunks(newAccounts, 5);
   }
 
   elInputBulkTokens.value = '';
@@ -660,11 +715,7 @@ elBtnRestoreJson.addEventListener('click', async () => {
 
   elBtnRestoreJson.disabled = true;
   try {
-    const parsed = JSON.parse(text);
-    const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.accounts) ? parsed.accounts : null;
-    if (!list) {
-      throw new Error(tr('toastRestoreInvalid'));
-    }
+    const list = parseRestoreInput(text);
 
     let added = 0;
     let skipped = 0;
@@ -693,9 +744,8 @@ elBtnRestoreJson.addEventListener('click', async () => {
     await saveAccounts();
     render();
     if (toRefresh.length > 0) {
-      await Promise.all(toRefresh.map((acc) => fetchAndAttachProfile(acc, { save: false })));
-      await saveAccounts();
-      render();
+      showToast(tr('toastBulkFetching', { count: toRefresh.length }), 'info', 4000);
+      await fetchProfilesInChunks(toRefresh, 5);
     }
     populateBackupTextarea();
     showToast(
