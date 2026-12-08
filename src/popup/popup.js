@@ -151,19 +151,24 @@ function getIsolatedTabForAccount(accountId) {
   return isolatedTabs.find((tab) => tab.accountId === accountId) || null;
 }
 
-async function fetchAndAttachProfile(account) {
+async function fetchAndAttachProfile(account, { save = true } = {}) {
+  const accountId = account.id;
   const res = await sendBg('FETCH_PROFILE', { token: account.token });
+  // Always look up the live entry in `accounts` in case storage.onChanged replaced array references
+  const target = accounts.find((a) => a.id === accountId) || account;
   if (res.ok && res.profile) {
-    account.profile = res.profile;
-    account.status = 'valid';
-    if (!account.label) {
-      account.label = res.profile.globalName || res.profile.username;
+    target.profile = res.profile;
+    target.status = 'valid';
+    if (!target.label) {
+      target.label = res.profile.globalName || res.profile.username;
     }
   } else {
-    account.status = res.status === 401 ? 'invalid' : 'unknown';
+    target.status = res.status === 401 ? 'invalid' : 'unknown';
   }
-  account.updatedAt = Date.now();
-  await saveAccounts();
+  target.updatedAt = Date.now();
+  if (save) {
+    await saveAccounts();
+  }
   return res;
 }
 
@@ -561,7 +566,8 @@ elBtnBulkAdd.addEventListener('click', async () => {
 
   if (newAccounts.length > 0) {
     showToast(tr('toastBulkFetching', { count: added }), 'info');
-    await Promise.all(newAccounts.map((acc) => fetchAndAttachProfile(acc)));
+    await Promise.all(newAccounts.map((acc) => fetchAndAttachProfile(acc, { save: false })));
+    await saveAccounts();
     render();
   }
 
@@ -687,7 +693,8 @@ elBtnRestoreJson.addEventListener('click', async () => {
     await saveAccounts();
     render();
     if (toRefresh.length > 0) {
-      await Promise.all(toRefresh.map((acc) => fetchAndAttachProfile(acc)));
+      await Promise.all(toRefresh.map((acc) => fetchAndAttachProfile(acc, { save: false })));
+      await saveAccounts();
       render();
     }
     populateBackupTextarea();
@@ -797,11 +804,12 @@ elBtnBatchRecheck.addEventListener('click', async () => {
 
   for (let i = 0; i < selectedAccounts.length; i += CHUNK_SIZE) {
     const chunk = selectedAccounts.slice(i, i + CHUNK_SIZE);
-    const results = await Promise.all(chunk.map((acc) => fetchAndAttachProfile(acc)));
+    const results = await Promise.all(chunk.map((acc) => fetchAndAttachProfile(acc, { save: false })));
     for (const res of results) {
       if (res.ok) valid++;
       else invalid++;
     }
+    await saveAccounts();
     render();
   }
 
