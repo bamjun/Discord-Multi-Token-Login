@@ -719,7 +719,6 @@ elBtnRestoreJson.addEventListener('click', async () => {
 
     let added = 0;
     let skipped = 0;
-    const toRefresh = [];
 
     for (const item of list) {
       const token = cleanToken(typeof item === 'string' ? item : item?.token);
@@ -737,16 +736,11 @@ elBtnRestoreJson.addEventListener('click', async () => {
         updatedAt: Date.now(),
       };
       accounts.push(acc);
-      if (!acc.profile) toRefresh.push(acc);
       added++;
     }
 
     await saveAccounts();
     render();
-    if (toRefresh.length > 0) {
-      showToast(tr('toastBulkFetching', { count: toRefresh.length }), 'info', 4000);
-      await fetchProfilesInChunks(toRefresh, 5);
-    }
     populateBackupTextarea();
     showToast(
       skipped > 0
